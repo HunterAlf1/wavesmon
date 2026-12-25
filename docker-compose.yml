@@ -1,0 +1,16 @@
+services:
+  wavesmon:
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}   # GIT_SHA=$(git rev-parse --short HEAD) docker compose up -d --build
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    network_mode: host          # dashboard on 127.0.0.1:8080 of the machine
+    environment:
+      DB_PATH: /app/data/wavesmon.db
+    volumes:
+      - ./config.toml:/app/config.toml:ro
+      - ./data:/app/data

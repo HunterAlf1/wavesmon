@@ -1,0 +1,691 @@
+# ─────────────────────────────────────────────────────────────
+#  Waves ecosystem monitor — configuration
+#  Everything runs on this machine; results show on the dashboard.
+# ─────────────────────────────────────────────────────────────
+
+[endpoints]
+# Waves mainnet node REST APIs. The first is used for everything; the others are fallbacks
+# and are compared with it, so one broken node doesn't look like a chain outage.
+waves_nodes     = ["https://nodes.wavesnodes.com", "https://nodes.wavesplatform.com", "https://nodes.wx.network",
+                   "https://nodes.waves.exchange"]
+# (The protocol panel also checks that these nodes agree on the same block ids: a mismatch = fork.)
+unit0_rpc       = "https://rpc.unit0.dev"          # Unit Zero mainnet JSON-RPC (chain id 88811)
+waves_explorer  = "https://w8.io"
+unit0_explorer  = "https://explorer.unit0.dev"
+
+[storage]
+db_path        = "data/wavesmon.db"
+retention_days = 30          # history older than this is pruned
+
+[dashboard]
+host = "127.0.0.1"           # only this computer can open the dashboard
+port = 8080
+# Extra names the dashboard may be opened under, e.g. ["monitor.example.com"] behind a proxy, or a LAN address.
+# Anything else is refused, so other web pages can't pass for the dashboard.
+allowed_hosts = []
+
+[alerts]
+# A one-off alert is not recorded again within this window (an ongoing problem is recorded once)
+cooldown_minutes = 30
+
+# ── Chain health ─────────────────────────────────────────────
+[health]
+poll_seconds             = 15
+waves_stall_seconds      = 300   # no new Waves block for 5 min → critical (normal ≈ 60 s)
+node_lag_blocks          = 5     # a node this many blocks behind the best one → warning
+node_fail_count          = 3     # consecutive failed checks before a node counts as unreachable
+unit0_stall_min_seconds  = 300   # Unit Zero: alert after 5 min with no new block
+unit0_rpc_fail_count     = 4     # consecutive RPC failures before alerting
+chain_contract           = "3PKgN8rfmvF7hK7RWJbpvkh59e1pQkUzero"   # Unit Zero chain contract on Waves
+# Unit Zero blocks must be registered on Waves. Alert if the contract's
+# recorded height stops moving for this long while Unit Zero keeps producing.
+chain_contract_lag_seconds = 300
+
+# ── Chain-wide scanner (every Waves block) ───────────────────
+[scanner]
+poll_seconds         = 10
+backfill_blocks      = 60      # on first start, scan this many recent blocks to seed history
+warmup_hours         = 6       # "first call of a function" alerts start after this much history
+active_dapp_invokes  = 50      # a dApp with ≥ this many invokes in 24h counts as "active":
+                               # its script updates are warnings, not just info
+failed_spike_min     = 20      # ≥ 20 failed txs in the last 30 blocks …
+failed_spike_factor  = 5       # … and ≥ 5× the normal rate → warning
+ignore_addresses     = []      # e.g. oracles or bots you know are noisy
+supply_change_usd    = 10000   # reissue/burn of any priced token worth at least this → alert
+block_fee_alert_waves = 100    # a single block's fees ≥ this many WAVES → critical (normal is well under 1)
+block_fee_factor     = 50      # … or ≥ 50× the usual large block fee
+
+# Tokens whose script, supply or info changes are flagged (and whose balances are
+# checked on contracts with balance alerts). "WAVES" = native token.
+[assets]
+tracked = [
+  "WAVES",
+  "2thsACuHmzDMuNezPM32wg9a3BwUzBWDeSKakgz3cw21",   # PWR
+  "GjwAHMjqWzYR4LgoNy91CxUKAGJN79h2hseZoae4nU8t",   # UNIT0 on Waves
+  "DG2xFkPdDwKUoBkzGAhQtLpSGzfXLiCYPEzeKH2Ad24p",   # XTN
+]
+
+# ── Waves protocol: reward, votes, supply, generators, nodes, releases ──
+[protocol]
+poll_seconds              = 60
+supply_tolerance_pct      = 2       # WAVES supply may grow at most block rewards + this
+generator_share_alert_pct = 40      # one generator making ≥ this share of blocks in 24 h → warning
+new_generator_share_pct   = 5       # an unseen generator suddenly making ≥ this share → warning
+node_lag_blocks           = 5
+features_every_s          = 600     # feature-vote check every 10 min
+generators_every_s        = 600
+releases_every_s          = 10800   # check GitHub for new node releases every 3 h
+release_repos = ["wavesplatform/Waves", "UnitsNetwork/consensus-client"]
+vote_warn_pct             = 80      # warn once per voting period when a vote reaches this share of the votes needed
+dao_every_s               = 600     # where the DAO treasury's money goes
+# Whole network: every node connected to the configured nodes is counted (version, how many),
+# and the ones that answer on their public API (port 6869) are compared block by block too.
+discover_nodes            = true
+discover_every_s          = 21600   # look for publicly answering nodes every 6 h
+max_discovered_nodes      = 30
+network_every_s           = 600     # peer list and version count every 10 min
+
+# ── DeFi TVL (DefiLlama, free, no key) ───────────────────────
+[defi]
+poll_seconds       = 900      # every 15 min
+min_tvl_usd        = 10000    # protocols smaller than this are listed but not refreshed often
+alert_min_tvl_usd  = 50000    # TVL-drop alerts only for protocols at least this big
+drop_pct_1h        = 20       # TVL down ≥ 20 % in 1 h (beyond WAVES' own price move) → alert
+drop_pct_24h       = 35
+drop_window_short_s = 3600    # the "1 h" window
+pause_seconds      = 1        # between DefiLlama requests
+
+# ── Unit Zero activity & bridge ──────────────────────────────
+[unit0]
+poll_seconds        = 30
+waves_asset_id      = "GjwAHMjqWzYR4LgoNy91CxUKAGJN79h2hseZoae4nU8t"   # UNIT0 token on Waves
+bridge_alert_usd    = 10000       # bridge transfers worth at least this → alert
+supply_change_alert = 1000000     # UNIT0-on-Waves supply moving this much in 1 h → alert
+full_block_pct      = 90
+full_blocks_alert   = 10          # this many full blocks in a row → "blocks are full"
+
+# ── Exchanges: deposit / withdrawal status (public APIs) ─────
+[exchanges]
+poll_seconds = 600
+symbols      = ["WAVES"]            # UNIT0 left out: hardly any exchange lists it
+enabled      = ["gate", "kucoin", "htx", "bithumb", "upbit"]
+
+# ── Daily summary (in the dashboard feed) + heartbeat ───────────────────────
+[digest]
+enabled          = true
+hour             = 9          # local time
+utc_offset_hours = 3          # Moscow
+send_on_start    = false      # true = also post one summary right after starting
+# Optional "dead man's switch": put HEARTBEAT_URL=... in .env (e.g. a free healthchecks.io check).
+# It's pinged every 5 min; if pings stop (laptop asleep, crash), that service emails/Telegrams you.
+
+# ── Ecosystem sites & services ───────────────────────────
+[sites]
+interval_seconds = 60      # how often every site is checked
+timeout_seconds  = 15      # no answer within this → failed check
+fail_count       = 2       # this many failed (or slow) checks in a row → down (or slow)
+slow_ms          = 3000    # slower than this → slow (per site: slow_ms = …)
+ssl_warn_days    = 14      # warn when an SSL certificate expires within this many days
+domain_warn_days = 30      # warn when a domain registration expires within this many days
+rdap_url         = "https://rdap.org/domain/"   # public domain-registration lookup (RDAP)
+
+# Starting list. Entries are added once on first run; after that, add / remove them on the dashboard.
+#   expect   = text the page must contain (catches blank, error and "maintenance" pages)
+#   kind     = "http" (a web page / API, default) or "evm-rpc" (JSON-RPC node, e.g. Unit Zero)
+#   ok_codes = HTTP codes that count as up (default: any 2xx/3xx)
+[[resources]]
+group = "DeFi"
+name = "Vires.Finance"
+url = "https://v2.vires.finance/"
+expect = "VIRES"
+
+[[resources]]
+group = "DeFi"
+name = "WX Network"
+url = "https://wx.network/"
+
+[[resources]]
+group = "DeFi"
+name = "Puzzle Swap"
+url = "https://puzzleswap.org/"
+expect = "Puzzle"
+
+[[resources]]
+group = "DeFi"
+name = "PowerDAO"
+url = "https://pwrdao.com/"
+expect = "PWRDAO"
+
+[[resources]]
+group = "Bridges"
+name = "PepeBridge"
+url = "https://bridge.pepe.team/"
+expect = "PepeBridge"
+
+[[resources]]
+group = "Unit Zero"
+name = "Units Network site"
+url = "https://units.network/"
+expect = "Units"
+
+[[resources]]
+group = "Unit Zero"
+name = "Unit Zero explorer"
+url = "https://explorer.unit0.dev/"
+
+[[resources]]
+group = "Unit Zero"
+name = "Unit Zero RPC"
+url = "https://rpc.unit0.dev"
+kind = "evm-rpc"
+
+[[resources]]
+group = "Explorers & data"
+name = "w8.io"
+url = "https://w8.io/"
+ok_codes = [200, 403]     # w8.io blocks automated page loads (403); an answer still means it's up
+
+[[resources]]
+group = "Explorers & data"
+name = "Waves Explorer"
+url = "https://wavesexplorer.com/"
+
+[[resources]]
+group = "Explorers & data"
+name = "WavesCap"
+url = "https://wavescap.com/"
+
+[[resources]]
+group = "Wallets & docs"
+name = "Keeper Wallet"
+url = "https://keeper-wallet.app/"
+expect = "Keeper"
+
+[[resources]]
+group = "Wallets & docs"
+name = "Waves docs"
+url = "https://docs.waves.tech/"
+
+[[resources]]
+group = "Wallets & docs"
+name = "waves.tech"
+url = "https://waves.tech/"
+slow_ms = 10000     # often takes 3-7 s to answer; only flag it when it gets really slow
+
+# ── On-chain project checks ("is it actually working") ─────
+[protocol_checks]
+interval_seconds        = 300   # how often the checks below run
+failure_window_minutes  = 60    # "failures" checks look at this much recent history …
+failure_min_calls       = 5     # … need at least this many calls …
+failure_pct             = 50    # … and warn when this share of them failed
+
+# Each project has checks of three types:
+#   activity: someone successfully called `address` within `max_idle_hours`
+#   failures: most recent calls to `address` fail
+#   flag:     data `key` on `address` should equal `ok` (missing key → `default`); shown on the
+#             dashboard, with an event whenever it changes. `expected = true`: the off value is
+#             intentional, so it's shown as known and not counted as needing attention
+# Addresses below were verified against each project's own site code and on-chain functions.
+[[protocols]]
+name = "Vires.Finance"
+site = "Vires.Finance"
+note = "Lending protocol under a community-approved repayment plan: most operations are paused on purpose."
+  [[protocols.checks]]
+  type = "activity"
+  label = "Main contract in use"
+  address = "3PAZv9tgK1PX7dKR7b4kchq5qdpUS3G5sYT"
+  max_idle_hours = 72
+  [[protocols.checks]]
+  type = "failures"
+  address = "3PAZv9tgK1PX7dKR7b4kchq5qdpUS3G5sYT"
+  [[protocols.checks]]
+  type = "flag"
+  label = "Whole system paused"
+  address = "3P2rJGfb5MbeivZNSqdVmsD1Y2Mz8y6Jr3Z"     # Vires config contract
+  key = "system_paused"
+  ok = false
+  default = false
+  expected = true     # paused on purpose (repayment plan): shown, but not counted as needing attention
+  [[protocols.checks]]
+  type = "flag"
+  label = "Redeeming deposits paused"
+  address = "3P2rJGfb5MbeivZNSqdVmsD1Y2Mz8y6Jr3Z"
+  key = "op_redeem_atokens_paused"
+  ok = false
+  default = false
+  [[protocols.checks]]
+  type = "flag"
+  label = "Liquidations paused"
+  address = "3P2rJGfb5MbeivZNSqdVmsD1Y2Mz8y6Jr3Z"
+  key = "op_liquidate_paused"
+  ok = false
+  default = false
+
+[[protocols]]
+name = "PepeBridge"
+site = "PepeBridge"
+note = "Waves side of the bridge: one contract per connected chain, plus native-token and executor contracts."
+  [[protocols.checks]]
+  type = "activity"
+  label = "Ethereum route in use"
+  address = "3PNRryN7VTPKW4REGyzokqY1CrRRn21dqYB"
+  max_idle_hours = 72
+  [[protocols.checks]]
+  type = "failures"
+  address = "3PNRryN7VTPKW4REGyzokqY1CrRRn21dqYB"
+  [[protocols.checks]]
+  type = "flag"
+  label = "Ethereum route paused"
+  address = "3PNRryN7VTPKW4REGyzokqY1CrRRn21dqYB"
+  key = "PAUSED"
+  ok = false
+  default = false
+  [[protocols.checks]]
+  type = "flag"
+  label = "BSC route paused"
+  address = "3PEPvEdXoQ39HUzzDvBGwmkwqEGZnuC3BQA"
+  key = "PAUSED"
+  ok = false
+  default = false
+  [[protocols.checks]]
+  type = "flag"
+  label = "Polygon route paused"
+  address = "3PLJMwT7Vg8DYN1gCLwgMcVUozTaHAmJAte"
+  key = "PAUSED"
+  ok = false
+  default = false
+  [[protocols.checks]]
+  type = "flag"
+  label = "Tron route paused"
+  address = "3P3dqY62MdUgbnuYPSuJNPq7ZBf4XutFZgQ"
+  key = "PAUSED"
+  ok = false
+  default = false
+  [[protocols.checks]]
+  type = "flag"
+  label = "Waves Enterprise route paused"
+  address = "3PMqLQ7MzAGgtmKt7YH5JjtnAs6xFasNsUB"
+  key = "PAUSED"
+  ok = false
+  default = false
+  [[protocols.checks]]
+  type = "flag"
+  label = "Native-token transfers paused"
+  address = "3PFPuctNkdbwGKKUNymWw816jGPexHzGXW5"
+  key = "PAUSED"
+  ok = false
+  default = false
+  [[protocols.checks]]
+  type = "flag"
+  label = "Executor paused"
+  address = "3P8QmHemZAMwgpFL51Q9UawpE3WsybZN3ke"
+  key = "PAUSED"
+  ok = false
+  default = false
+
+[[protocols]]
+name = "Puzzle Swap"
+site = "Puzzle Swap"
+note = "Swap aggregator contract."
+  [[protocols.checks]]
+  type = "activity"
+  label = "Aggregator in use"
+  address = "3PGFHzVGT4NTigwCKP1NcwoXkodVZwvBuuU"
+  max_idle_hours = 6
+  [[protocols.checks]]
+  type = "failures"
+  address = "3PGFHzVGT4NTigwCKP1NcwoXkodVZwvBuuU"
+  [[protocols.checks]]
+  type = "flag"
+  label = "Aggregator shut down"
+  address = "3PGFHzVGT4NTigwCKP1NcwoXkodVZwvBuuU"
+  key = "shutdown"
+  ok = false
+  default = false
+
+[[protocols]]
+name = "WX Network"
+site = "WX Network"
+note = "WX Swap contract (routes swaps through WX liquidity pools)."
+  [[protocols.checks]]
+  type = "activity"
+  label = "Swap contract in use"
+  address = "3P68zNiufsu1viZpu1aY3cdahRRKcvV5N93"
+  max_idle_hours = 6
+  [[protocols.checks]]
+  type = "failures"
+  address = "3P68zNiufsu1viZpu1aY3cdahRRKcvV5N93"
+
+[[protocols]]
+name = "PowerDAO"
+site = "PowerDAO"
+note = "The Config contract's processBlocks keeper runs every few minutes."
+  [[protocols.checks]]
+  type = "activity"
+  label = "Keeper running (processBlocks)"
+  address = "3PGWhtvCSz1TRJhe3BJSrvQigrtKuyXsgma"
+  max_idle_hours = 2
+  [[protocols.checks]]
+  type = "failures"
+  address = "3PGWhtvCSz1TRJhe3BJSrvQigrtKuyXsgma"
+
+[[protocols]]
+name = "Neutrino / XTN"
+note = "Swaps are blocked on purpose (planned shutdown to move the XTN treasury into the WIND pool); XTN staking still runs."
+  [[protocols.checks]]
+  type = "activity"
+  label = "XTN staking in use"
+  address = "3PNikM6yp4NqcSU8guxQtmR5onr2D4e8yTJ"
+  max_idle_hours = 168
+  [[protocols.checks]]
+  type = "activity"
+  label = "Main contract in use"
+  address = "3PC9BfRwJWWiw9AREE2B3eWzCks3CYtg4yo"
+  max_idle_hours = 168
+  [[protocols.checks]]
+  type = "flag"
+  label = "Swaps blocked"
+  address = "3PC9BfRwJWWiw9AREE2B3eWzCks3CYtg4yo"
+  key = "is_blocked"
+  ok = false
+  default = false
+  expected = true     # planned shutdown: shown, but not counted as needing attention
+  [[protocols.checks]]
+  type = "flag"
+  label = "Whole system blocked (oracle)"
+  address = "3P5Bfd58PPfNvBM2Hy8QfbcDqMeNtzg7KfP"
+  key = "is_blocked"
+  ok = false
+  default = false
+
+# ── Prices ───────────────────────────────────────────────
+[markets]
+wavescap              = true     # main price source: wavescap.com (Waves DEX prices, updated every minute)
+wavescap_api          = "https://wavescap.com/api"
+wavescap_poll_seconds = 60
+poll_seconds          = 300      # CoinGecko fallback — optional key: COINGECKO_API_KEY in .env
+coingecko_api         = "https://api.coingecko.com/api/v3"
+
+# Stablecoins on Waves (WavesCap short codes): alert when one leaves ±band_pct of $1.
+# Ones with less than min_volume_usd traded in 24 h show as "no trading" and never alert.
+[markets.pegs]
+codes          = ["USDT-PPT", "USDT-ERC20-PPT"]   # dead ones left out: USDC-ERC20-PPT, USDTu, USDCu (no trading), WX's USDT/USDC-WXG gateway tokens
+band_pct       = 3
+min_volume_usd = 500     # less traded than this in 24 h → shown as "little trading", never alerted
+
+# Coins: give asset_id (Waves token ID) and/or coingecko_id; the other is looked up.
+# tile = false → price is fetched but not shown as a tile.
+[[markets.coins]]
+symbol = "WAVES"
+asset_id = "WAVES"
+coingecko_id = "waves"
+
+[[markets.coins]]
+symbol = "XTN"
+asset_id = "DG2xFkPdDwKUoBkzGAhQtLpSGzfXLiCYPEzeKH2Ad24p"
+
+[[markets.coins]]
+symbol = "PWR"
+asset_id = "2thsACuHmzDMuNezPM32wg9a3BwUzBWDeSKakgz3cw21"
+
+[[markets.coins]]
+symbol = "WX"
+asset_id = "Atqv59EYzjFGuitKVnMRk6H8FukjoV3ktPorbEys25on"
+
+[[markets.coins]]
+symbol = "UNIT0"
+coingecko_id = "unit0"
+asset_id = "GjwAHMjqWzYR4LgoNy91CxUKAGJN79h2hseZoae4nU8t"
+
+[[markets.coins]]
+symbol = "L2MP"
+
+[[markets.coins]]
+symbol = "PUZZLE"
+coingecko_id = "puzzle-swap"
+tile = false
+
+# ── XTN ──────────────────────────────────────────────────────
+[xtn]
+asset_id         = "DG2xFkPdDwKUoBkzGAhQtLpSGzfXLiCYPEzeKH2Ad24p"
+buyback_address  = "3PFjHWuH6WXNJbwnfLHqNFBpwBS5dkYjTfv"   # xtnBuybackAddress from /blockchain/rewards
+poll_seconds     = 120
+idle_alert_hours = 24     # warn if no buyback swap for this long
+supply_increase_alert_pct = 0.1
+
+# ── Watched contracts (script + data storage) ────────────────
+[contracts]
+poll_seconds = 120
+# Data keys matching this regex are diffed for "patterns" mode contracts.
+# (?!node_total_rewarded_) skips PowerDAO's per-node reward counters, which change every few minutes
+default_key_pattern = "(?i)(?!node_total_rewarded_).*(admin|owner|manager|config|contract|allow|whitelist|pause|stop|fee|rate|period|quorum|threshold|reward|delay|version|upgrade).*"
+max_keys = 5000      # skip full diff above this size (logged as an info event)
+
+# mode = "full"     → every data key is diffed
+# mode = "patterns" → only keys matching default_key_pattern (or `pattern`)
+# mode = "script"   → only script changes
+[[contracts.watch]]
+name = "PowerDAO · Config"
+address = "3PGWhtvCSz1TRJhe3BJSrvQigrtKuyXsgma"
+mode = "full"
+
+[[contracts.watch]]
+name = "PowerDAO · Treasury"
+address = "3PQn4BwNW1kcX1gagVHWxSP5RyQ3V9UYPT8"
+mode = "patterns"
+balance_change_pct = 10      # alert on ≥10 % WAVES / tracked-asset balance change
+
+[[contracts.watch]]
+name = "PowerDAO · Mother Voting"
+address = "3PM6Wsfm2ePMqbY5PQXMSDVpYfYgzHPWRhQ"
+mode = "patterns"
+
+[[contracts.watch]]
+name = "PowerDAO · Voting Power"
+address = "3PBMgGRthftQ47RPqZNaaZi8JA2hYzq4w4q"
+mode = "patterns"
+
+[[contracts.watch]]
+name = "PowerDAO · Voting Rewards"
+address = "3P7jrtZsbrDVZFcF8AgmpJ8qQxRAzxCNsit"
+mode = "patterns"
+
+[[contracts.watch]]
+name = "PowerDAO · Staker"
+address = "3P86ne9inVG1Cf4smrEGSdcXyBuEApPcMAc"
+mode = "patterns"
+
+[[contracts.watch]]
+name = "PowerDAO · Children Manager"
+address = "3P3w8TSPSRDVMLAzJcTeHnKAQsPnQgArUKy"
+mode = "patterns"
+
+[[contracts.watch]]
+name = "PowerDAO · Children DAO"
+address = "3PBLPmkM3ThytNj6QeJyLTX154if8S6Cea5"
+mode = "patterns"
+
+[[contracts.watch]]
+name = "PowerDAO · Child Voting"
+address = "3PJPW1rknfSxCKjUwRp1Upg7Yxhe7VerDqg"
+mode = "patterns"
+
+[[contracts.watch]]
+name = "Unit Zero · Chain contract"
+address = "3PKgN8rfmvF7hK7RWJbpvkh59e1pQkUzero"
+mode = "script"
+
+[[contracts.watch]]
+name = "XTN buyback"
+address = "3PFjHWuH6WXNJbwnfLHqNFBpwBS5dkYjTfv"
+mode = "patterns"
+
+# ── Neutrino / XTN (the contracts WavesCap lists for the Neutrino dApp, without the collateral
+# contracts of its 9 old currency tokens: EURN, RUBN, CNYN, GBPN, JPYN, TRYN, UAHN, BRLN, NGNN) ──
+# Their data stores are huge (up to millions of keys), so only code is watched, plus a
+# narrow set of settings keys on the core contracts (`pattern`).
+[[contracts.watch]]
+name = "Neutrino · XTN Collateral (main)"
+address = "3PC9BfRwJWWiw9AREE2B3eWzCks3CYtg4yo"
+mode = "patterns"
+pattern = '(admin_\d+|.*_contract|fees_manager_address|is_blocked|is_pending_price|is_rebalance|bond_asset_id|.*__common__basket(Assets|B|D|K)|.*__common__weightByAsset__.*|.*__config__.*|.*__cfg__.*)'
+balance_change_pct = 10
+
+[[contracts.watch]]
+name = "Neutrino · Oracles (control)"
+address = "3P5Bfd58PPfNvBM2Hy8QfbcDqMeNtzg7KfP"
+mode = "script"
+
+[[contracts.watch]]
+name = "Neutrino · XTN Staking"
+address = "3PNikM6yp4NqcSU8guxQtmR5onr2D4e8yTJ"
+mode = "patterns"
+pattern = '(control_contract|neutrino_contract|supportedRewardAssets|%s__minLockAmount|%s__stakedAssetId|.*__cfg__.*)'
+balance_change_pct = 10
+
+[[contracts.watch]]
+name = "Neutrino · NSBT Staking"
+address = "3P8w8NXZUtYdCA13tHbDY5sW4mC27ZFJgG3"
+mode = "script"
+
+[[contracts.watch]]
+name = "Neutrino · SURF Staking"
+address = "3PBiotFpqjRMkkeFBccnQNUXUopy7KFez5C"
+mode = "script"
+
+[[contracts.watch]]
+name = "Neutrino · Auction"
+address = "3PG2vMhK5CPqsCDodvLGzQ84QkoHXCJ3oNP"
+mode = "patterns"
+pattern = '(min_.*|.*_contract|.*_asset_id)'
+
+[[contracts.watch]]
+name = "Neutrino · Liquidation"
+address = "3P4PCxsJqMzQBALo8zANHtBDZRRquobHQp7"
+mode = "patterns"
+pattern = '(.*_contract|orderbook)'
+
+[[contracts.watch]]
+name = "Neutrino · Reward Distributor"
+address = "3P9vKqQKjUdmpXAfiWau8krREYAY1Xr69pE"
+mode = "script"
+
+[[contracts.watch]]
+name = "Neutrino · Liquidity Pool"
+address = "3PQEjFmdcjd6wf1TrpkHSuDAk3zbfLSeikb"
+mode = "script"
+
+[[contracts.watch]]
+name = "Neutrino · NSBT Voting on Max Supply"
+address = "3PJNmr6VkXzvVWV6Tqr9uYZU6zLH5hWEiP4"
+mode = "script"
+
+[[contracts.watch]]
+name = "Neutrino · DeFo Staking"
+address = "3PFhcMmEZoQTQ6ohA844c7C9M8ZJ18P8dDj"
+mode = "script"
+
+[[contracts.watch]]
+name = "Neutrino (dApp)"
+address = "3PQrVbTVpqXHqpVKftkNdjy3zZAh4dsRzN6"
+mode = "script"
+
+# ── Ecosystem contracts: script changes are alerted with a diff.
+# Addresses are the ones DefiLlama's own adapters use to measure each protocol.
+[[contracts.watch]]
+name = "Waves DAO treasury"
+address = "3PEgG7eZHLFhcfsTSaYxgRhZsh4AxMvA4Ms"
+mode = "script"
+# no balance alerts: it receives a share of every block reward and is swept regularly, so its small
+# balance swings by large percentages all the time (the Protocol panel shows its balance instead)
+
+[[contracts.watch]]
+name = "WX · Factory"
+address = "3PCuHsTU58WKhCqotbcSwABvdPzqqVAbbTv"
+mode = "script"
+
+[[contracts.watch]]
+name = "WX · Pools REST"
+address = "3P8MoPnsaurofk1VyhsdAFkeQ6ijpJYXCpW"
+mode = "script"
+
+[[contracts.watch]]
+name = "WX · Swap"
+address = "3P68zNiufsu1viZpu1aY3cdahRRKcvV5N93"
+mode = "script"
+
+[[contracts.watch]]
+name = "Swop · Governance"
+address = "3PLHVWCqA9DJPDbadUofTohnCULLauiDWhS"
+mode = "script"
+
+[[contracts.watch]]
+name = "WavesBridge"
+address = "3P6Rk2XBo6MJm9seLfxvJ1VSGz54yWiYb9U"
+mode = "script"
+balance_change_pct = 20
+
+[[contracts.watch]]
+name = "Vires · market 1"
+address = "3PMYady7KzUNnRrFGzMBnq7akMDWiCQyoQz"
+mode = "script"
+
+[[contracts.watch]]
+name = "Vires · market 2"
+address = "3PHxubMUtynEY2AeHq3K1kUizRPN9HUC2rt"
+mode = "script"
+
+[[contracts.watch]]
+name = "Vires · market 3"
+address = "3PByijo1xaCSYNKnQb98U7YMPwp5tNF84JQ"
+mode = "script"
+
+[[contracts.watch]]
+name = "Vires · market 4"
+address = "3PLLikQB5JEREMhjQMD1ZX7HkYZJMRW6J1q"
+mode = "script"
+
+[[contracts.watch]]
+name = "Vires · market 5"
+address = "3P5ggc5ssBHp1Dr7HwGLYf8SQimta99q5QT"
+mode = "script"
+
+[[contracts.watch]]
+name = "Puzzle Lend · market 1"
+address = "3P4uA5etnZi4AmBabKinq2bMiWU8KcnHZdH"
+mode = "script"
+
+[[contracts.watch]]
+name = "Puzzle Lend · market 2"
+address = "3P8Df2b7ywHtLBHBe8PBVQYd3A5MdEEJAou"
+mode = "script"
+
+[[contracts.watch]]
+name = "Puzzle Lend · market 3"
+address = "3P4DK5VzDwL3vfc5ahUEhtoe5ByZNyacJ3X"
+mode = "script"
+
+[[contracts.watch]]
+name = "Puzzle Lend · market 4"
+address = "3PHpuQUPVUoR3AYzFeJzeWJfYLsLTmWssVH"
+mode = "script"
+
+[[contracts.watch]]
+name = "Puzzle Lend · market 5"
+address = "3PAd9Aqg3cQSzu26MFYWQYcjSXPVCJtuf5V"
+mode = "script"
+
+[[contracts.watch]]
+name = "Puzzle Lend · market 6"
+address = "3P4QjKNNVnEJdmcvPezmoTvsqpmhtxX2SaA"
+mode = "script"
+
+[[contracts.watch]]
+name = "Puzzle Lend · market 7"
+address = "3P4kBiU4wr2yV1S5gMfu3MdkVvy7kxXHsKe"
+mode = "script"
+
+[[contracts.watch]]
+name = "Puzzle Lend · market 8"
+address = "3PP9NsYNdmXTqt5bseaegRKHUE76F9MHGgW"
+mode = "script"

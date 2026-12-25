@@ -1,0 +1,1400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waves ecosystem monitor</title>
+<style>
+  :root {
+    --bg: #111110; --surface: #1a1a19; --surface-2: #232321; --border: #2e2e2b;
+    --ink: #ecebe8; --ink-2: #b4b2ac; --muted: #85837d;
+    --series: #3987e5; --accent: #3987e5;
+    --good: #0ca30c; --warning: #fab219; --critical: #d03b3b; --good-ink: #0ca30c;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f3f0; --surface: #fcfcfb; --surface-2: #f0efec; --border: #e2e0db;
+      --ink: #1d1d1b; --ink-2: #4c4b47; --muted: #75736d;
+      --series: #2a78d6; --accent: #2a78d6; --good-ink: #006300;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 18px 6px; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  header .sub { color: var(--muted); font-size: 12px; }
+  .xform { margin-left: auto; display: flex; gap: 6px; flex: 1 1 360px; max-width: 600px; }
+  .xform input { flex: 1; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 7px;
+                 padding: 6px 10px; font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  main { padding: 6px 18px 30px; }
+  #explain:empty { display: none; }
+  #stopBtn:hover { color: var(--critical); }
+
+  /* board of movable panels */
+  .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; grid-auto-flow: row dense; align-items: start;
+           grid-auto-rows: 2px; }   /* fine rows + a measured span per panel (fitPanel) = no holes under short panels */
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+  .panel.full { grid-column: 1 / -1; }
+  @media (max-width: 1050px) { .board { grid-template-columns: minmax(0, 1fr); } .panel.full { grid-column: auto; } }
+  .ph { position: relative; display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 16px; border-bottom: 1px solid var(--border); min-height: 38px; }
+  .ph h2 { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); margin: 0; white-space: nowrap; }
+  .ph .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 12px; min-width: 0; }
+  .ph .tools { margin-left: auto; display: flex; gap: 2px; flex-shrink: 0; }
+  @media (hover: hover) { #board .ph .tools, .ph .grip { opacity: 0; transition: opacity .12s; } .ph:hover .tools, .ph:hover .grip, .ph:focus-within .tools { opacity: 1 !important; } }
+  .panel[hidden] { display: none; }
+  /* tabs */
+  @media (hover: none) { .ph { padding-left: 24px; } }
+  .tabs { display: flex; gap: 2px; padding: 0 18px; border-bottom: 1px solid var(--border); margin-bottom: 8px; overflow-x: auto; position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  .tabs a { padding: 8px 12px 7px; color: var(--ink-2); font-weight: 600; border-bottom: 2px solid transparent; white-space: nowrap; display: inline-flex; gap: 6px; align-items: center; }
+  .tabs a:hover { text-decoration: none; color: var(--ink); } .tabs a.on { color: var(--ink); border-bottom-color: var(--accent); }
+  .tabs .n { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 99px; color: #1d1d1b; background: var(--warning); } .tabs .n.bad { background: var(--critical); color: #fff; }
+  .menu { position: relative; } .menu > div { position: absolute; right: 0; top: 28px; z-index: 10; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px; display: grid; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+  .menu .ib { text-align: left; padding: 8px 10px; white-space: nowrap; }
+  /* rows used by "needs attention" and "coming up" */
+  .row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto auto; gap: 9px; align-items: center; padding: 5px 2px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .row:last-child { border-bottom: 0; } .row:hover { background: var(--surface-2); }
+  .row .w { color: var(--muted); font-size: 12px; white-space: nowrap; } .row b { font-weight: 600; } .row .muted { margin-left: 6px; font-size: 12px; }
+  .row.date { grid-template-columns: 62px minmax(0, 1fr) auto; } .row.date .eta { font-weight: 650; }
+  .row.date .soon { color: var(--warning); }
+  .allok { font-size: 15px; font-weight: 650; color: var(--good-ink); padding: 6px 2px; }
+  /* status chips: one line per group */
+  .sg { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; padding: 4px 0; align-items: start; } .sg > span { color: var(--muted); font-size: 12px; padding-top: 3px; }
+  .sg > div { display: flex; flex-wrap: wrap; gap: 5px; }
+  .st-chip { display: inline-flex; gap: 6px; align-items: center; padding: 2px 9px 2px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid transparent; font-size: 12.5px; cursor: pointer; }
+  .st-chip:hover { border-color: var(--ink-2); } .st-chip.warn { border-color: var(--warning); } .st-chip.bad { border-color: var(--critical); }
+  .st-chip.known { border: 1px dashed var(--border); color: var(--ink-2); } .st-chip small { color: var(--warning); }
+  .st-chip.ok .dot { background: var(--good); } .st-chip.warn .dot { background: var(--warning); } .st-chip.bad .dot { background: var(--critical); } .st-chip.unknown .dot, .st-chip.known .dot { background: var(--muted); }
+  .ptab td { padding: 3px 8px; } .ptab tr { cursor: pointer; } .ptab svg { width: 100%; max-width: 170px; height: 18px; display: block; } .ptab b { font-size: 14px; }
+  .newline { color: var(--accent); font-size: 11.5px; font-weight: 600; padding: 5px 2px; border-bottom: 1px solid var(--accent); }
+  .cg > summary { display: grid; grid-template-columns: 14px 170px 90px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px 2px; border-bottom: 1px solid var(--border); } .cg > summary b { font-weight: 600; }
+  @media (max-width: 620px) { header .xform { flex-basis: 100%; } main, .tabs { padding-left: 10px; padding-right: 10px; } .sg { grid-template-columns: minmax(0, 1fr); gap: 2px; } .cg > summary { grid-template-columns: 14px minmax(0, 1fr) auto; } .cg > summary > :last-child { grid-column: 2 / -1; } }
+  .grip { position: absolute; left: 0; touch-action: none; cursor: grab; color: var(--muted); padding: 2px 4px; border-radius: 4px; user-select: none; font-size: 14px; line-height: 1; }
+  .grip:hover { background: var(--surface-2); color: var(--ink); }
+  .ib { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 3px 6px; border-radius: 5px; font: inherit; font-size: 12px; line-height: 1; }
+  .ib:hover { background: var(--surface-2); color: var(--ink); }
+  .pb { padding: 8px 12px 10px; }
+  .panel.collapsed .pb { display: none; }
+  .panel.collapsed .ph { border-bottom: 0; }
+  .panel.dragging { opacity: .35; }
+  .panel.drop-before { box-shadow: -3px 0 0 var(--accent); } .panel.drop-after { box-shadow: 3px 0 0 var(--accent); }
+  .panel.full.drop-before { box-shadow: 0 -3px 0 var(--accent); } .panel.full.drop-after { box-shadow: 0 3px 0 var(--accent); }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 11.5px; padding: 4px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  .scroll { max-height: 380px; overflow: auto; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+           padding: 1px 8px 1px 6px; border-radius: 99px; background: var(--surface-2); color: var(--ink); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .s-good .dot, .dot.good, .dot.resolved { background: var(--good); }
+  .s-warning .dot, .dot.warning { background: var(--warning); }
+  .s-critical .dot, .dot.critical { background: var(--critical); }
+  .s-unknown .dot, .dot.info { background: var(--muted); }
+  .btn { background: var(--surface-2); border: 1px solid var(--border); color: var(--ink); border-radius: 6px;
+         padding: 3px 9px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.del { color: var(--muted); } .btn.del:hover { color: var(--critical); border-color: var(--critical); }
+  select, .in { background: var(--surface-2); color: var(--ink); border: 1px solid var(--border); border-radius: 6px; padding: 4px 7px; font: inherit; font-size: 12px; }
+  .chip { font-size: 11.5px; padding: 1px 7px; border-radius: 5px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+  .tag { font-size: 10.5px; padding: 0 5px; border-radius: 4px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
+  .up { color: var(--good-ink); } .down { color: var(--critical); }
+  details > summary { cursor: pointer; list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  .caret::before { content: "▸"; display: inline-block; width: 12px; color: var(--muted); transition: transform .12s; }
+  details[open] > summary .caret::before { transform: rotate(90deg); }
+
+  /* health */
+  .health td.h { font-size: 15px; font-weight: 650; }
+  .health td.name { font-weight: 600; white-space: nowrap; }
+  .health td.note { color: var(--muted); font-size: 12px; }
+  .spk { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .spk svg { width: 110px; height: 22px; display: block; }
+  .kpis { display: flex; gap: 6px 14px; flex-wrap: wrap; padding: 8px 8px 0; border-top: 1px solid var(--border); margin-top: 4px; color: var(--muted); font-size: 12px; }
+  .kpis b { color: var(--ink); font-weight: 600; }
+
+  /* xtn */
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 14px; margin: 6px 0; }
+  .kv span { display: block; color: var(--muted); font-size: 11.5px; }
+  .kv b { font-size: 14px; font-weight: 600; }
+  .kv small { display: block; color: var(--muted); font-size: 11.5px; }
+  .sub-d { border-top: 1px solid var(--border); padding-top: 6px; margin-top: 6px; }
+  .sub-d > summary { color: var(--ink-2); font-weight: 600; font-size: 12px; padding: 2px 0; }
+
+  .tag.cl { background: color-mix(in srgb, var(--critical) 20%, transparent); color: var(--ink); }
+  .bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; position: relative; min-width: 60px; }
+  .bar > i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--series); }
+  .bar > i.dn { background: var(--critical); } .bar > i.up { background: var(--good); }
+  .vote { display: grid; grid-template-columns: 74px 1fr 92px; gap: 4px 8px; align-items: center; font-size: 12px; margin: 4px 0; }
+  .ok-y { color: var(--good-ink); } .ok-n { color: var(--critical); font-weight: 600; }
+
+  /* contracts */
+  .bars { min-width: 110px; display: grid; grid-template-columns: repeat(24, 1fr); gap: 1px; height: 9px; margin: 5px 0 3px; }
+  .bars i { border-radius: 1px; background: var(--border); }
+  .bars i.g { background: var(--good); } .bars i.a { background: var(--warning); } .bars i.r { background: var(--critical); }
+  .flash { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .gap { color: var(--warning); cursor: help; }
+  /* fork report */
+  .fork { padding: 12px 16px 16px; font-size: 13px; }
+  .fork .verdict { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
+  .fork .verdict b { font-size: 15px; }
+  .fork h4 { margin: 14px 0 6px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
+  .fork table td, .fork table th { vertical-align: top; }
+  .fork .cmp td:first-child { color: var(--muted); white-space: nowrap; }
+  .fork .diffv { background: color-mix(in srgb, var(--warning) 14%, transparent); }
+  .fork .why { color: var(--ink-2); background: var(--surface-2); border-radius: 8px; padding: 8px 10px; margin-top: 12px; font-size: 12.5px; }
+  .ev .fbtn { margin-left: 8px; padding: 0 7px; font-size: 11px; }
+
+  /* XTN supply */
+  .sbar { display: flex; height: 12px; border-radius: 4px; overflow: hidden; margin: 6px 0 4px; background: var(--border); }
+  .sbar i { display: block; height: 100%; min-width: 2px; }
+
+  .stable td { padding: 4px 8px; } .stable tr.tot td { border-bottom: 2px solid var(--border); }
+  .stable tr.sub td { font-weight: 600; } .stable tr.dim td { color: var(--muted); border-top: 2px solid var(--border); }
+  .stable td:nth-child(4) { white-space: normal; }
+
+  /* wallet map */
+  .mapform { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+  .mapform .in { flex: 1 1 320px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .crumbs { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; font-size: 12px; margin: 2px 0 8px; }
+  .crumbs a { cursor: pointer; } .crumbs .sep { color: var(--muted); }
+  .mapgrid { display: grid; grid-template-columns: minmax(320px, 560px) minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (max-width: 1050px) { .mapgrid { grid-template-columns: minmax(0, 1fr); } }
+  .mapsvg svg { width: 100%; height: auto; display: block; background: var(--surface-2); border-radius: 8px; }
+  .mapsvg .nd { cursor: pointer; } .mapsvg .nd:hover circle { stroke: var(--ink); stroke-width: 2; }
+  .mapsvg text { font-size: 10.5px; fill: var(--ink-2); pointer-events: none; }
+  .mapsvg text.named { fill: var(--ink); font-weight: 600; }
+  .mapsvg .ctr text { font-size: 12px; font-weight: 700; fill: var(--ink); }
+  .maplegend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .maplegend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+  .maplegend b { display: inline-block; width: 14px; height: 3px; margin-right: 4px; vertical-align: 2px; }
+  .mcenter { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; background: var(--surface-2); }
+  .mcenter .t { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .mcenter .t b { font-size: 14px; }
+  .mlist td { vertical-align: top; } .mlist .d { color: var(--muted); font-size: 11.5px; display: block; max-width: 520px; }
+  .mlist tr.hl td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .k-dapp { background: color-mix(in srgb, var(--series) 22%, transparent); }
+  .k-node { background: color-mix(in srgb, #9b6bff 26%, transparent); }
+
+  .notice { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; background: color-mix(in srgb, var(--warning) 12%, var(--surface));
+            border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: 8px; padding: 7px 12px; margin-bottom: 10px; font-size: 12.5px; }
+  .notice:empty { display: none; }
+  .notice b { color: var(--warning); }
+  .stale { font-size: 11px; color: var(--warning); white-space: nowrap; }
+  .live { display: inline-flex; align-items: center; gap: 6px; }
+  .live.bad { color: var(--critical); }
+  .exp.grace { color: var(--warning); font-weight: 600; }
+  .expected { color: var(--muted); }
+  
+  .neu h3 { font-size: 12.5px; margin: 0 0 4px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .neu p { margin: 2px 0 6px; }
+  .projs { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .proj { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface-2); min-width: 0; }
+  .proj .top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .proj .top b { font-size: 13px; } .proj .top .site { margin-left: auto; font-size: 11.5px; }
+  .proj .chk { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 6px; align-items: baseline; padding: 2px 0; font-size: 12px; }
+  .proj .chk .d { color: var(--muted); font-size: 11.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .proj .pnote { color: var(--muted); font-size: 11.5px; margin: 2px 0 4px; }
+  .dot.restricted, .s-restricted .dot { background: var(--warning); } .dot.problem, .s-problem .dot { background: var(--critical); }
+  .dot.ok, .s-ok .dot { background: var(--good); } .dot.unknown, .s-unknown .dot { background: var(--muted); }
+  #sites td.grp { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; padding-top: 10px; border-bottom: 0; }
+  #sites .err { color: var(--critical); font-size: 12px; }
+  #sites .exp.warn { color: var(--warning); font-weight: 600; } #sites .exp.bad { color: var(--critical); font-weight: 600; }
+  .addrow .in.url { flex: 3 1 220px; } .addrow .in.grp { flex: 1 1 100px; } .addrow .in.exp { flex: 1 1 120px; }
+  .addrow { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; align-items: center; }
+  .addrow .in.addr { flex: 3 1 260px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .addrow .in.name { flex: 1 1 110px; }
+  .chk { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+  .msg:not(:empty) { font-size: 12px; color: var(--ink-2); margin-bottom: 6px; }
+
+  /* events */
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+  .ev > summary { display: grid; grid-template-columns: 122px 10px minmax(0, 1fr); gap: 8px; padding: 5px 2px; align-items: baseline; border-bottom: 1px solid var(--border); }
+  .ev .t { color: var(--muted); font-size: 11.5px; white-space: nowrap; } .ev .x { color: var(--ink-2); font-size: 11.5px; margin-left: 6px; font-weight: 600; } .ev .dot { align-self: center; }
+  .ev .ti { font-weight: 550; } .ev .cat { color: var(--muted); font-weight: 400; font-size: 11.5px; margin-left: 6px; }
+  .ev .bd { padding: 4px 4px 8px 142px; color: var(--ink-2); white-space: pre-wrap; word-break: break-word; border-bottom: 1px solid var(--border); }
+  .ev pre, .bd pre { margin: 4px 0 0; padding: 6px 8px; background: var(--surface-2); border-radius: 6px; overflow-x: auto; white-space: pre; font-size: 11.5px; }
+
+  /* explain */
+  #explain { margin-bottom: 12px; }
+  #explain .summary p { margin: 0 0 6px; }
+  #explain h4 { margin: 12px 0 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); }
+  #explain .rows { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; }
+  #explain .rows span:nth-child(odd) { color: var(--muted); }
+  #explain .lines { font-size: 12px; white-space: pre-wrap; line-height: 1.6; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  a.drill { cursor: pointer; }
+
+  .tip { position: fixed; pointer-events: none; background: var(--surface-2); border: 1px solid var(--border); color: var(--ink);
+         padding: 4px 8px; border-radius: 6px; font-size: 11.5px; display: none; z-index: 20; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  dialog { background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: 10px; width: min(1000px, 94vw); max-height: 86vh; padding: 0; }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog .hd { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  dialog .bdy { overflow: auto; max-height: calc(86vh - 50px); }
+  .diff { padding: 8px 0; font-size: 12px; }
+  .diff div { padding: 0 14px; white-space: pre; }
+  .diff .add { background: color-mix(in srgb, var(--good) 16%, transparent); }
+  .diff .del { background: color-mix(in srgb, var(--critical) 16%, transparent); }
+  .diff .hunk { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Waves ecosystem monitor</h1>
+  <span class="sub live" id="updated">Loading…</span>
+  <form class="xform" id="xform" autocomplete="off">
+    <input id="xq" placeholder="Explain: TX ID, address, asset ID or block" aria-label="Transaction, address, asset or block to explain">
+    <button class="btn primary" type="submit">Explain</button>
+  </form>
+  <details class="menu"><summary class="btn" title="Notifications, layout, stop">⋯</summary><div>
+    <button class="ib" id="notifyBtn" title="Desktop notifications and a sound when something breaks or recovers (while this tab is open)">🔕 Notifications off</button>
+    <button class="ib" id="resetLayout" title="Put all panels back in their default place and size">Reset layout</button>
+    <button class="ib" id="stopBtn" title="Stop the monitor (it starts again at your next Windows logon, or with the Start WavesMon shortcut)">⏻ Stop monitor</button>
+  </div></details>
+</header>
+<nav class="tabs" id="tabs"></nav>
+<main>
+  <div class="notice" id="notice"></div>
+  <div class="panel full" id="explain"></div>
+
+  <div class="board" id="board">
+    <section class="panel" data-id="attention">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>Needs attention</h2><span class="meta" id="oMeta"></span></div>
+      <div class="pb" id="attention"></div>
+    </section>
+
+    <section class="panel" data-id="status">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>Everything checked</h2><span class="meta" id="stMeta"></span></div>
+      <div class="pb" id="status"></div>
+    </section>
+
+    <section class="panel" data-id="upcoming">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>Coming up</h2></div>
+      <div class="pb" id="upcoming"></div>
+    </section>
+
+    <section class="panel full" data-id="latest">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>What changed</h2><span class="meta" id="lMeta"></span></div>
+      <div class="pb" id="latest"></div>
+    </section>
+
+    <section class="panel full" data-id="map">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>Wallet map</h2><span class="meta" id="mMeta"></span></div>
+      <div class="pb">
+        <form class="mapform" id="mapForm" autocomplete="off">
+          <input class="in" id="mapQ" placeholder="Paste a wallet or contract address (3P…) or an alias, e.g. blackturtlenode">
+          <select id="mapLimit" title="How many of its latest transactions to read">
+            <option value="200">last 200 txs</option><option value="400" selected>last 400 txs</option><option value="1000">last 1000 txs</option></select>
+          <button class="btn primary" type="submit">Map</button>
+        </form>
+        <div class="crumbs" id="mapCrumbs"></div>
+        <div id="mapBody" class="muted small">Shows who an address deals with: transfers in and out, contract calls (including calls nested
+          inside other calls), leases and trades, with names from your watch list, the built-in list, WavesCap and aliases.
+          Click any address on the map or in the list to go one level deeper.</div>
+      </div>
+    </section>
+
+    <section class="panel full" data-id="health">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>Chain health</h2><span class="meta" id="hMeta"></span></div>
+      <div class="pb health" style="padding-top:2px">
+        <div style="overflow-x:auto"><table id="health"><thead><tr>
+          <th>Chain</th><th>Status</th><th class="num">Height</th><th>Last block</th><th class="num">Blocks/1h</th><th>Last 6 h</th><th>Notes</th>
+        </tr></thead><tbody></tbody></table></div>
+        <div class="kpis" id="kpis"></div>
+      </div>
+    </section>
+
+    <section class="panel full" data-id="sites">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>Sites &amp; services</h2><span class="meta" id="sMeta"></span></div>
+      <div class="pb">
+        <div style="overflow-x:auto"><table id="sites"><thead><tr>
+          <th>Site / service</th><th>Status</th><th>Response</th><th>Last 24 h</th><th class="num">Uptime 24 h</th><th class="num">7 d</th><th>Next expiry</th><th></th>
+        </tr></thead><tbody></tbody></table></div>
+        <details class="sub-d" data-key="site-add"><summary><span class="caret"></span>Add a site or service</summary>
+          <form id="siteForm" class="addrow" autocomplete="off" style="margin-top:6px">
+            <input class="in url" id="sUrl" placeholder="Address, e.g. https://app.example.com">
+            <input class="in name" id="sName" placeholder="Name (optional)">
+            <input class="in grp" id="sGroup" placeholder="Group, e.g. DeFi" list="sGroups">
+            <datalist id="sGroups"></datalist>
+            <input class="in exp" id="sExpect" placeholder="Page must contain (optional)" title="Text the page must contain — catches blank, error and maintenance pages">
+            <select id="sKind" title="What kind of address"><option value="http">Web page / API</option><option value="evm-rpc">EVM JSON-RPC node</option></select>
+            <button class="btn primary" type="submit">Add</button>
+          </form>
+        </details>
+        <div id="siteMsg" class="msg"></div>
+      </div>
+    </section>
+
+    <section class="panel full" data-id="projects">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>Projects on-chain</h2><span class="meta" id="prMeta"></span></div>
+      <div class="pb"><div class="projs" id="projects"></div></div>
+    </section>
+
+    <section class="panel full" data-id="prices">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>Prices</h2><span class="meta" id="pMeta"></span></div>
+      <div class="pb" id="prices"></div>
+    </section>
+
+    <section class="panel" data-id="xtn">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>XTN &amp; Neutrino</h2><span class="meta" id="xMeta"></span></div>
+      <div class="pb" id="xtn"></div>
+    </section>
+
+    <section class="panel" data-id="protocol">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>Protocol</h2><span class="meta" id="ptMeta"></span></div>
+      <div class="pb" id="protocol"></div>
+    </section>
+
+    <section class="panel" data-id="defi">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>DeFi &amp; stablecoins</h2><span class="meta" id="dMeta"></span></div>
+      <div class="pb" id="defi"></div>
+    </section>
+
+    <section class="panel" data-id="unit0z">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>Unit Zero activity</h2><span class="meta" id="uMeta"></span></div>
+      <div class="pb" id="unit0z"></div>
+    </section>
+
+    <section class="panel" data-id="exchanges">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>Exchanges</h2><span class="meta" id="exMeta"></span></div>
+      <div class="pb" id="exchanges"></div>
+    </section>
+
+    <section class="panel full" data-id="contracts">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>Watched contracts</h2><span class="meta" id="cMeta"></span></div>
+      <div class="pb">
+        <div id="contracts"></div>
+        <details class="sub-d" data-key="contract-add"><summary><span class="caret"></span>Watch another address</summary>
+          <form id="addForm" class="addrow" autocomplete="off" style="margin-top:6px">
+            <input class="in addr" id="addAddr" placeholder="Paste one or more addresses (3P…) to watch">
+            <input class="in name" id="addName" placeholder="Name (optional)">
+            <select id="addMode" title="What to watch">
+              <option value="patterns">Script + key settings</option><option value="full">Script + all data</option><option value="script">Script only</option>
+            </select>
+            <label class="chk"><input type="checkbox" id="addBal"> Balance alerts</label>
+            <button class="btn primary" type="submit">Add</button>
+          </form>
+        </details>
+        <div id="addMsg" class="msg"></div>
+      </div>
+    </section>
+
+    <section class="panel full" data-id="events">
+      <div class="ph"><span class="grip" title="Drag to move">⠿</span><h2>Events</h2><span class="meta" id="eMeta"></span></div>
+      <div class="pb">
+        <div class="filters">
+          <select id="sev"><option value="">All severities</option><option value="critical">Critical</option>
+            <option value="warning">Warning</option><option value="info">Info</option><option value="resolved">Resolved</option></select>
+          <select id="cat"><option value="">All categories</option><option value="health">Chain health</option><option value="sites">Sites &amp; services</option><option value="protocols">Projects on-chain</option>
+            <option value="unit0">Unit Zero</option><option value="contracts">Contracts</option><option value="activity">Activity</option>
+            <option value="xtn">XTN</option><option value="waves">Waves</option><option value="protocol">Protocol</option><option value="nodes">Nodes</option><option value="defi">DeFi</option><option value="bridge">Bridge</option><option value="exchanges">Exchanges</option><option value="system">System</option></select>
+          <button class="btn" type="button" id="expandAll">Expand all</button>
+        </div>
+        <div id="events"></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="tip" id="tip"></div>
+<dialog id="dlg"><div class="hd"><b id="dlgTitle"></b><button class="btn" onclick="dlg.close()">Close</button></div>
+  <div class="bdy"><div class="diff mono" id="dlgBody"></div></div></dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtN = n => n == null ? "—" : Number(n).toLocaleString();
+const num = (v, d = 2) => v == null ? "—" : Number(v).toLocaleString(undefined, {maximumFractionDigits: d});
+const signed = (v, d = 0) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "±") + Math.abs(v).toLocaleString(undefined, {maximumFractionDigits: d});
+const ago = s => s == null ? "—" : s < 5 ? "just now" : s < 90 ? `${Math.round(s)} s ago` : s < 5400 ? `${Math.round(s/60)} min ago` : s < 172800 ? `${Math.round(s/3600)} h ago` : `${Math.round(s/86400)} d ago`;
+const dur = s => s == null ? "—" : s < 90 ? `${Math.round(s)} s` : `${Math.round(s/60)} min`;
+const tfmt = ts => new Date(ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+const short = a => a ? `${a.slice(0, 6)}…${a.slice(-4)}` : "—";
+const api = (url, opts = {}) => fetch(url, {...opts, headers: {"Content-Type": "application/json", "X-Requested-With": "wavesmon", ...(opts.headers || {})}});
+const getJSON = async url => (await fetch(url)).json();
+let explorers = {waves: "https://w8.io", unit0: "https://explorer.unit0.dev"};
+let LABELS = {};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+// Event bodies are built by our own collector; allow only a few tags, and only links to http(s).
+const safeHtml = s => esc(s).replace(/&lt;(\/?)(b|pre|code)&gt;/g, "<$1$2>")
+  .replace(/&lt;a href=&quot;(https?:[^&]*?)&quot;&gt;(.*?)&lt;\/a&gt;/g, (m, u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`)
+  .replace(/&amp;(lt|gt|amp|quot|#x27|#39);/g, "&$1;");
+
+/* Re-render without losing which dropdowns are open: every <details data-key> keeps its state,
+   and unchanged HTML isn't touched at all (no flicker, hover and scroll survive). */
+const openState = new Map();
+function render(el, html) {
+  if (!el) return;
+  if (el._html === html) return;
+  el.querySelectorAll("details[data-key]").forEach(d => openState.set(d.dataset.key, d.open));
+  const scroll = el.scrollTop;
+  el.innerHTML = html;
+  el._html = html;
+  el.querySelectorAll("details[data-key]").forEach(d => { if (openState.has(d.dataset.key)) d.open = openState.get(d.dataset.key); });
+  el.scrollTop = scroll;
+}
+document.addEventListener("toggle", e => { const k = e.target.dataset?.key; if (k) openState.set(k, e.target.open); }, true);
+
+function badge(state, text) { return `<span class="badge s-${state}"><span class="dot"></span>${esc(text)}</span>`; }
+function link(addr, label) {
+  return `<a href="${explorers.waves}/${addr}" target="_blank" rel="noopener" title="${esc(addr)}">${esc(label || LABELS[addr] || short(addr))}</a>`;
+}
+function money(v) {
+  if (v == null) return "—";
+  const a = Math.abs(v), d = a >= 1000 ? 0 : a >= 100 ? 2 : a >= 1 ? 3 : a >= 0.01 ? 4 : 6;
+  return "$" + v.toLocaleString(undefined, {minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d});
+}
+
+/* ── mini-charts with hover ─────────────────────────────── */
+const SPARKS = new Map();
+function spark(points, opts = {}) {
+  if (!points || points.length < 2) return `<span class="muted small">collecting…</span>`;
+  const W = opts.w || 110, H = opts.h || 22;
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  const lo = opts.zero ? Math.min(0, ...ys) : Math.min(...ys), hi = Math.max(...ys), r = hi - lo || 1;
+  const x0 = xs[0], xr = (xs[xs.length - 1] - x0) || 1;
+  const d = points.map((p, i) => `${i ? "L" : "M"}${((p[0] - x0) / xr * W).toFixed(1)},${(H - 2 - (p[1] - lo) / r * (H - 4)).toFixed(1)}`).join("");
+  const id = (opts.label || "trend").replace(/\W+/g, "_");   // stable id → unchanged data gives unchanged HTML
+  SPARKS.set(id, {points, unit: opts.unit || "", dec: opts.dec ?? 1, W});
+  return `<svg data-spark="${id}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(opts.label || "trend")}"><path d="${d}" fill="none" stroke="var(--series)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+}
+document.addEventListener("mousemove", e => {
+  const svg = e.target.closest?.("svg[data-spark]"), tip = $("#tip");
+  if (!svg) { tip.style.display = "none"; return; }
+  const s = SPARKS.get(svg.dataset.spark); if (!s) return;
+  const r = svg.getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
+  const x0 = s.points[0][0], x1 = s.points[s.points.length - 1][0], t = x0 + f * (x1 - x0);
+  let best = s.points[0];
+  for (const p of s.points) if (Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+  tip.innerHTML = `${tfmt(best[0])}<br><b>${num(best[1], s.dec)} ${esc(s.unit)}</b>`;
+  tip.style.display = "block"; tip.style.left = (e.clientX + 12) + "px"; tip.style.top = (e.clientY - 8) + "px";
+});
+
+/* ── panels: drag to move, ½ / full width, collapse; layout saved in this browser ── */
+const TABS = [["now", "Now", ["attention", "prices", "status", "upcoming", "latest"]], ["network", "Network", ["health", "protocol", "unit0z"]],
+  ["projects", "Projects & sites", ["projects", "sites"]], ["markets", "XTN & markets", ["xtn", "defi", "exchanges"]],
+  ["contracts", "Contracts & wallets", ["contracts", "map"]], ["events", "Events", ["events"]]];
+const DEFAULT_ORDER = TABS.flatMap(t => t[2]);
+const DEFAULT_WIDE = Object.fromEntries(DEFAULT_ORDER.map(id => [id, ["health", "projects", "sites", "contracts", "map", "events"].includes(id)]));
+const LAYOUT_KEY = "wm-layout-tabs";
+function layout() { return store.get(LAYOUT_KEY, {order: DEFAULT_ORDER, wide: DEFAULT_WIDE, collapsed: {}}); }
+/* each panel spans as many 2px rows as it is tall, so the next one moves up right under it */
+const fitPanel = p => { if (!p.hidden) p.style.gridRowEnd = "span " + Math.ceil((p.offsetHeight + 12) / 2); };
+const fitter = new ResizeObserver(es => es.forEach(e => fitPanel(e.target)));
+let TAB = "now";
+const tabOf = id => (TABS.find(t => t[2].includes(id)) || TABS[0])[0];
+function showTab(id) {
+  TAB = TABS.some(t => t[0] === id) ? id : "now";
+  document.querySelectorAll("#board > .panel").forEach(p => { p.hidden = tabOf(p.dataset.id) !== TAB; fitPanel(p); });
+  document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === TAB));
+}
+function drawTabs(rows = []) {   // rows = what needs attention; each tab shows how many are its own
+  render($("#tabs"), TABS.map(([id, name, panels]) => {
+    const mine = id === "now" ? rows : rows.filter(r => panels.includes(r.panel));
+    return `<a href="#${id}" data-tab="${id}">${esc(name)}${mine.length ? `<span class="n ${mine.some(r => r.state === "bad") ? "bad" : ""}">${mine.length}</span>` : ""}</a>`;
+  }).join(""));
+  document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === TAB));
+}
+window.addEventListener("hashchange", () => { showTab(location.hash.slice(1)); window.scrollTo(0, 0); });
+function goPanel(id) {
+  const p = document.querySelector(`.panel[data-id="${id}"]`); if (!p) return;
+  if (tabOf(id) !== TAB) { history.pushState(null, "", "#" + tabOf(id)); showTab(tabOf(id)); }
+  p.classList.remove("collapsed"); updateTools(p); p.scrollIntoView({behavior: "smooth", block: "start"});
+  p.classList.add("flash"); setTimeout(() => p.classList.remove("flash"), 1600);
+}
+window.addEventListener("popstate", () => showTab(location.hash.slice(1)));
+document.addEventListener("click", e => {
+  if (!e.target.closest(".menu")) document.querySelector(".menu").open = false;
+  const g = e.target.closest("[data-go]"); if (g && !e.target.closest("a, button")) goPanel(g.dataset.go);
+});
+function saveLayout() {
+  const panels = [...document.querySelectorAll("#board > .panel")];
+  store.set(LAYOUT_KEY, {
+    order: panels.map(p => p.dataset.id),
+    wide: Object.fromEntries(panels.map(p => [p.dataset.id, p.classList.contains("full")])),
+    collapsed: Object.fromEntries(panels.map(p => [p.dataset.id, p.classList.contains("collapsed")])),
+  });
+}
+function applyLayout() {
+  const L = layout(), board = $("#board");
+  const order = L.order.filter(id => board.querySelector(`[data-id="${id}"]`));
+  // panels added since the layout was saved go to their default spot, not the bottom
+  DEFAULT_ORDER.forEach((id, i) => {
+    if (order.includes(id)) return;
+    const before = DEFAULT_ORDER.slice(0, i).reverse().find(x => order.includes(x));
+    order.splice(before ? order.indexOf(before) + 1 : 0, 0, id);
+  });
+  for (const id of order) {
+    const p = board.querySelector(`[data-id="${id}"]`);
+    board.appendChild(p);
+    p.classList.toggle("full", (L.wide || {})[id] ?? DEFAULT_WIDE[id]);
+    p.classList.toggle("collapsed", !!(L.collapsed || {})[id]);
+    updateTools(p);
+  }
+}
+function updateTools(p) {
+  const t = p.querySelector(".tools");
+  t.querySelector("[data-act=width]").textContent = p.classList.contains("full") ? "½" : "⇔";
+  t.querySelector("[data-act=width]").title = p.classList.contains("full") ? "Make half width" : "Make full width";
+  t.querySelector("[data-act=collapse]").textContent = p.classList.contains("collapsed") ? "▸" : "▾";
+  t.querySelector("[data-act=collapse]").title = p.classList.contains("collapsed") ? "Expand" : "Collapse";
+}
+document.querySelectorAll("#board > .panel").forEach(p => {
+  p.querySelector(".ph").insertAdjacentHTML("beforeend", `<span class="tools">
+    <button class="ib" data-act="up" title="Move earlier">↑</button><button class="ib" data-act="down" title="Move later">↓</button>
+    <button class="ib" data-act="width"></button><button class="ib" data-act="collapse"></button></span>`);
+});
+$("#board").addEventListener("click", e => {
+  const b = e.target.closest(".tools .ib"); if (!b) return;
+  const p = b.closest(".panel"), act = b.dataset.act;
+  if (act === "width") p.classList.toggle("full");
+  if (act === "collapse") p.classList.toggle("collapsed");
+  const near = [...p.parentNode.children].filter(x => !x.hidden), i = near.indexOf(p);   // the neighbour on this tab
+  if (act === "up" && i > 0) near[i - 1].before(p);
+  if (act === "down" && i < near.length - 1) near[i + 1].after(p);
+  updateTools(p); saveLayout();
+});
+$("#board").addEventListener("dblclick", e => {   // double-click a header to collapse/expand
+  const ph = e.target.closest(".ph"); if (!ph || e.target.closest(".tools, a, button")) return;
+  const p = ph.closest(".panel"); p.classList.toggle("collapsed"); updateTools(p); saveLayout();
+});
+/* Drag with the ⠿ grip: plain pointer events (works with mouse, pen and touch). */
+let dragged = null;
+function dropSpot(x, y) {
+  const t = document.elementFromPoint(x, y)?.closest?.("#board > .panel");
+  if (!t || t === dragged) return null;
+  const r = t.getBoundingClientRect();
+  const before = t.classList.contains("full") ? y < r.top + r.height / 2 : x < r.left + r.width / 2;
+  return {t, before};
+}
+function clearMarks() { document.querySelectorAll(".drop-before,.drop-after").forEach(x => x.classList.remove("drop-before", "drop-after")); }
+$("#board").addEventListener("pointerdown", e => {
+  const g = e.target.closest(".grip"); if (!g || e.button > 0) return;
+  e.preventDefault();
+  dragged = g.closest(".panel"); dragged.classList.add("dragging");
+  g.setPointerCapture?.(e.pointerId);
+  document.body.style.cursor = "grabbing";
+});
+document.addEventListener("pointermove", e => {
+  if (!dragged) return;
+  clearMarks();
+  const s = dropSpot(e.clientX, e.clientY); if (s) s.t.classList.add(s.before ? "drop-before" : "drop-after");
+  if (e.clientY < 40) window.scrollBy(0, -20); else if (e.clientY > innerHeight - 40) window.scrollBy(0, 20);
+});
+function endDrag(e, cancel) {
+  if (!dragged) return;
+  const s = cancel ? null : dropSpot(e.clientX, e.clientY);
+  if (s) s.t.parentNode.insertBefore(dragged, s.before ? s.t : s.t.nextSibling);
+  clearMarks(); dragged.classList.remove("dragging"); dragged = null;
+  document.body.style.cursor = "";
+  if (s) saveLayout();
+}
+document.addEventListener("pointerup", e => endDrag(e, false));
+document.addEventListener("pointercancel", e => endDrag(e, true));
+document.addEventListener("keydown", e => { if (e.key === "Escape") endDrag(e, true); });
+$("#stopBtn").onclick = async () => {
+  if (!confirm("Stop the monitor?\n\nNothing is checked until it runs again: at your next Windows logon, or with the “Start WavesMon” shortcut.")) return;
+  const r = await api("api/stop", {method: "POST"});
+  if (!r.ok) { alert("Couldn't stop it (" + r.status + ")."); return; }
+  stopped = true;
+  document.body.innerHTML = `<main style="padding:40px;max-width:560px"><h2 style="margin-top:0">Monitor stopped</h2>
+    <p>Nothing is being checked now. It starts again by itself at your next Windows logon,
+    or right away with the <b>Start WavesMon</b> shortcut on your desktop.</p>
+    <p class="muted">To stop it starting at logon, run <code>scripts\\windows\\autostart-off.cmd</code> in the project folder.</p></main>`;
+};
+let stopped = false;
+$("#resetLayout").onclick = () => { store.set(LAYOUT_KEY, {order: DEFAULT_ORDER, wide: DEFAULT_WIDE, collapsed: {}}); applyLayout(); };
+applyLayout();
+drawTabs(); showTab(location.hash.slice(1));
+document.querySelectorAll("#board > .panel").forEach(p => fitter.observe(p));
+
+/* ── chain health ────────────────────────────────────────── */
+function hrow(name, state, stateText, height, last, blocks, trend, note) {
+  return `<tr><td class="name">${esc(name)}</td><td>${badge(state, stateText)}</td><td class="h num">${height}</td>
+    <td class="num">${last}</td><td class="num">${blocks}</td><td>${trend}</td><td class="note">${note}</td></tr>`;
+}
+function avg(pts) { return pts && pts.length ? pts.reduce((a, p) => a + p[1], 0) / pts.length : null; }
+function lastv(pts) { return pts && pts.length ? pts[pts.length - 1][1] : null; }
+async function loadStatus() {
+  const [s, sp, h1] = await Promise.all([getJSON("api/status"),
+    getJSON("api/spark?hours=6&names=waves_block_interval,unit0_block_interval,cc_lag_blocks"),
+    getJSON("api/spark?hours=1&points=60&names=waves_txs,waves_failed")]);
+  explorers = s.explorers || explorers;
+  const h = s.health || {}, w = h.waves, u = h.unit0, c = h.chain_contract;
+  const b1 = v => v == null ? "—" : fmtN(Math.round(v));
+  const trend = (pts, unit, dec, label) => `<span class="spk">${spark(pts, {unit, dec, label})}<span class="muted small">${pts && pts.length ? num(lastv(pts), dec) + " " + unit : ""}</span></span>`;
+  const rows = [
+    w ? hrow("Waves L1", w.ok ? "good" : "critical", w.ok ? "Producing" : "Stalled", fmtN(w.height), ago(w.age), b1(w.blocks_1h),
+          trend(sp.waves_block_interval, "s/block", 0, "Waves block time"), `by ${w.generator ? link(w.generator) : "—"} · ${fmtN(w.tx_count)} txs · ${w.nodes_ok ?? "?"}/${w.nodes_total ?? "?"} nodes OK`)
+      : hrow("Waves L1", "unknown", "No data", "—", "—", "—", "", ""),
+    ...(h.nodes || []).filter(n => !n.ok).map(n => hrow("↳ node " + n.node, n.ok ? "good" : n.error ? "critical" : "warning",
+          n.ok ? "In sync" : n.error ? "Unreachable" : `${n.lag} behind`, n.height == null ? "—" : fmtN(n.height), "—", "—", "",
+          n.error ? esc(n.error) : `${n.ms} ms`)),
+    u ? hrow("Unit Zero", !u.rpc_ok ? "warning" : u.ok ? "good" : "critical", !u.rpc_ok ? "RPC down" : u.ok ? "Producing" : "Stalled",
+          fmtN(u.height), ago(u.age), b1(u.blocks_1h), trend(sp.unit0_block_interval, "s/block", 1, "Unit Zero block time"),
+          `~${u.block_delay} s target · alert after ${dur(u.limit)}`)
+      : hrow("Unit Zero", "unknown", "No data", "—", "—", "—", "", ""),
+    c ? hrow("Unit Zero → Waves", c.stopped ? "critical" : c.ok ? "good" : "critical", c.stopped ? "Stopped" : c.ok ? "In sync" : "Stuck",
+          fmtN(c.height), c.stuck_for != null ? ago(c.stuck_for) : "—", b1(c.blocks_1h), trend(sp.cc_lag_blocks, "behind", 0, "Blocks not yet registered"),
+          `${fmtN(c.miners)} miners · chain #${fmtN(c.main_chain)}`)
+      : hrow("Unit Zero → Waves", "unknown", "No data", "—", "—", "—", "", ""),
+  ];
+  const nd = s.nodes || {}, nl = Object.entries(nd.list || {});
+  if (nl.length) {
+    const up = nl.filter(([, v]) => v.ok).length;
+    const st = nd.agree === false ? ["critical", "Disagree"] : nd.agree ? ["good", "Agree"] : ["unknown", up < 2 ? "1 node" : "Checking"];
+    const host = u => u.replace(/^https?:\/\//, "");
+    rows.push(hrow("Waves nodes", st[0], st[1], `${up}/${nl.length}`, nd.checked ? ago(Date.now() / 1000 - nd.checked) : "—", "—",
+      nd.at ? `<span class="muted small">same block at ${fmtN(nd.at)}</span>` : "",
+      `${nl.filter(([, v]) => v.mine).length} of yours, ${nl.filter(([, v]) => !v.mine).length} public` +
+      (up < nl.length ? ` · no answer: ${nl.filter(([, v]) => !v.ok).map(([u]) => esc(host(u))).join(", ")}` : "")));
+  }
+  if (s.last_rollback && Date.now() / 1000 - s.last_rollback.ts < 86400)
+    rows.push(`<tr><td class="name">Rollback</td><td>${badge("critical", s.last_rollback.blocks + " blocks")}</td><td class="h num">${fmtN(s.last_rollback.fork)}</td><td class="num">${ago(Date.now() / 1000 - s.last_rollback.ts)}</td><td></td><td></td><td class="note">chain was cut back to this height (we had ${fmtN(s.last_rollback.old_tip)})</td></tr>`);
+  render($("#health tbody"), rows.join(""));
+  const failed1h = h1.waves_failed ? h1.waves_failed.reduce((a, p) => a + p[1], 0) : null;
+  render($("#kpis"), [
+    `Txs/block (1 h avg) <b>${num(avg(h1.waves_txs), 1)}</b>`,
+    `Failed txs (1 h) <b>${failed1h == null ? "—" : num(failed1h, 0)}</b>`,
+    s.scan?.catching_up
+      ? `<span class="stale" title="Reading the blocks it missed; chain-wide anomaly alerts wait until it's current">Chain scan catching up: <b>${fmtN(s.scan.behind)}</b> blocks behind (≈ ${offSpan(s.scan.behind * 60)} of chain)</span>`
+      : `Chain scan <b>up to date</b>`,
+    `Unit Zero registration lag <b>${c?.lag_blocks == null ? "—" : fmtN(c.lag_blocks) + " blocks"}</b>`,
+  ].map(x => `<span>${x}</span>`).join(""));
+  const okAll = [w?.ok, u?.ok, c?.ok, ...(h.nodes || []).map(n => n.ok)].every(Boolean);
+  render($("#hMeta"), okAll ? badge("good", "All chains OK") : badge("critical", "Attention needed"));
+  // the monitor was off recently: say so, because charts and uptime have a hole
+  const off = s.offline, nowS = Date.now() / 1000;
+  render($("#notice"), off && nowS - off.to < 86400 ? `<b>Monitor was off for ${offSpan(off.to - off.from)}</b>
+    <span>${tfmt(off.from)} → ${tfmt(off.to)}. Nothing was checked meanwhile: grey bars and “data” notes under uptime show the gap.
+    It now starts by itself when you log in to Windows.</span>` : "");
+  AGES = s.ages || {};
+  markStale();
+  const e = s.events_24h || {};
+  const hAge = (s.ages || {}).health;
+  $("#updated").className = "sub live" + (hAge == null || hAge > 120 ? " bad" : "");
+  $("#updated").innerHTML = `${badge(hAge != null && hAge <= 120 ? "good" : "critical", hAge != null && hAge <= 120 ? "Running" : "Checks stalled")}
+    last check ${ago(hAge)} · version ${esc(s.version || "?")}`;
+  render($("#eMeta"), "last 24 h " + (e.critical ? badge("critical", `${e.critical} critical`) : "") +
+    (e.warning ? badge("warning", `${e.warning} warning${e.warning > 1 ? "s" : ""}`) : "") + badge("unknown", `${e.info || 0} info`));
+}
+
+const offSpan = g => g >= 2 * 86400 ? `${Math.round(g / 86400)} days` : g >= 7200 ? `${Math.round(g / 3600)} hours` : `${Math.round(g / 60)} minutes`;
+/* "no update for 12 min" in a panel's header when its collector has gone quiet */
+let AGES = {};
+const STALE_AFTER = {health: 120, sites: 300, projects: 900, prices: 300, xtn: 600, events: 120, protocol: 600, defi: 3600, unit0z: 600};
+const AGE_KEY = {health: "health", sites: "sites", projects: "projects", prices: "prices", xtn: "xtn", events: "scanner", protocol: "protocol", defi: "defi", unit0z: "unit0z"};
+function markStale() {
+  document.querySelectorAll("#board > .panel").forEach(p => {
+    const k = AGE_KEY[p.dataset.id]; if (!k) return;
+    let el = p.querySelector(".ph .stale");
+    if (!el) { el = document.createElement("span"); el.className = "stale"; p.querySelector(".ph .tools").before(el); }
+    const age = AGES[k];
+    el.textContent = age != null && age > STALE_AFTER[p.dataset.id] ? `⚠ no update for ${ago(age).replace(" ago", "")}` : "";
+  });
+}
+/* uptime is only measured while the monitor runs: say how much of the window it covers */
+function upTxt(label, pctv, cov, hours, long) {
+  if (cov == null || cov >= 0.95 || pctv == null) return `${label} ${pct(pctv)}`.trim();
+  const h = Math.round(cov * hours), hs = h < 48 ? h + " h" : Math.round(h / 24) + " d";
+  const tip = `Only ${hs} of the last ${hours < 48 ? hours + " h" : hours / 24 + " d"} have data: the monitor wasn't running the rest`;
+  return `<span class="gap" title="${tip}">${label} ~${pct(pctv)}${long ? ` · ${hs} data` : ""}</span>`;
+}
+
+/* ── sites & services ────────────────────────────────────── */
+const SITE_STATE = {up: ["good", "Up"], slow: ["warning", "Slow"], down: ["critical", "Down"], pending: ["unknown", "Checking…"]};
+const days = (d, warn) => d == null ? '<span class="muted">—</span>'
+  : `<span class="exp ${d < 7 ? "bad" : d < warn ? "warn" : ""}" title="${Math.round(d)} days left">${d < 0 ? "expired" : Math.round(d) + " d"}</span>`;
+const pct = v => v == null ? "—" : (v >= 99.995 ? "100" : v.toFixed(v >= 99 ? 2 : 1)) + "%";
+let SITES = [];
+async function loadSites() {
+  const rows = SITES = await getJSON("api/resources");
+  const now = Date.now() / 1000, cnt = {up: 0, slow: 0, down: 0};
+  rows.forEach(r => cnt[r.state] = (cnt[r.state] || 0) + 1);
+  render($("#sMeta"), `${rows.length} checked · ` + (cnt.down ? badge("critical", `${cnt.down} down`) + " " : "") +
+    (cnt.slow ? badge("warning", `${cnt.slow} slow`) + " " : "") + (!cnt.down && !cnt.slow && rows.length ? badge("good", "All up") : ""));
+  let html = "";
+  for (const r of rows) {
+    let [cls, txt] = SITE_STATE[r.state] || SITE_STATE.pending;
+    if (r.state === "up" && r.last_failed) { cls = "warning"; txt = "Up · last check failed"; }
+    const forTxt = r.state === "down" || r.state === "slow" ? ` · ${ago(now - r.since).replace(" ago", "")}` : "";
+    // the certificate or domain that runs out first
+    const exp = [[r.kind === "http" && r.url.startsWith("https") ? r.ssl_days : null, 14, "certificate"], [r.domain_grace ? null : r.domain_days, 30, "domain"]]
+      .filter(x => x[0] != null).sort((a, b) => a[0] - b[0])[0];
+    html += `<tr><td class="name"><a href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(r.url)}${r.expect ? ` · must contain “${esc(r.expect)}”` : ""}">${esc(r.name)}</a> <span class="muted small">${esc(r.group)}</span></td>
+      <td title="${r.checked ? "checked " + ago(now - r.checked) : ""}">${badge(cls, txt + forTxt)}${r.error ? ` <span class="err" title="${esc(r.error)}">${esc(r.error.length > 70 ? r.error.slice(0, 70) + "…" : r.error)}</span>` : ""}</td>
+      <td><span class="spk">${spark(r.spark, {w: 70, h: 18, unit: "ms", dec: 0, label: r.name + " response time"})}<span class="num small">${r.ms == null ? "—" : fmtN(r.ms) + " ms"}</span></span></td>
+      <td>${hourBars(r.bars)}</td>
+      <td class="num">${upTxt("", r.uptime_24h, r.cov_24h, 24, true)}</td><td class="num">${upTxt("", r.uptime_7d, r.cov_7d, 168, true)}</td>
+      <td class="small">${exp ? `${days(exp[0], exp[1])} <span class="muted">${exp[2]}</span>` : '<span class="muted">—</span>'}${r.domain_grace ? ' <span class="exp grace" title="Past the registry\'s expiry date, but the site still works (grace period or record not updated yet)">domain past date</span>' : ""}</td>
+      <td style="text-align:right"><button class="btn del" data-sdel="${r.id}" data-name="${esc(r.name)}" title="Stop checking" aria-label="Remove ${esc(r.name)}">✕</button></td></tr>`;
+  }
+  render($("#sites tbody"), html || `<tr><td colspan="8" class="muted">Nothing checked yet — add a site below.</td></tr>`);
+  render($("#sGroups"), [...new Set(rows.map(r => r.group))].map(g => `<option value="${esc(g)}">`).join(""));
+}
+$("#sites").addEventListener("click", async e => {
+  const del = e.target.closest("[data-sdel]");
+  if (!del || !confirm(`Stop checking ${del.dataset.name}?
+Its uptime history will be removed too.`)) return;
+  const r = await api(`api/resources/${del.dataset.sdel}`, {method: "DELETE"});
+  $("#siteMsg").textContent = r.ok ? `Removed ${del.dataset.name}.` : `Couldn't remove (${r.status}).`;
+  loadSites();
+});
+$("#siteForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const url = $("#sUrl").value.trim();
+  if (!url) { $("#siteMsg").textContent = "Enter an address."; return; }
+  const r = await api("api/resources", {method: "POST", body: JSON.stringify({url, name: $("#sName").value,
+    group: $("#sGroup").value, expect: $("#sExpect").value, kind: $("#sKind").value})});
+  let res = {}; try { res = await r.json(); } catch {}
+  if (!r.ok) { $("#siteMsg").textContent = "Couldn't add: " + (res.detail?.[0]?.msg || res.detail || `server returned ${r.status}`); return; }
+  $("#siteMsg").textContent = `Added ${res.name} — first result in a few seconds.`;
+  ["#sUrl", "#sName", "#sExpect"].forEach(id => $(id).value = "");
+  loadSites(); setTimeout(loadSites, 5000);
+});
+
+/* ── overview ────────────────────────────────────────────── */
+const OV_STATE = {ok: "Working", warn: "Attention", bad: "Down", unknown: "Checking…"};
+const barCls = v => v == null ? "" : v >= 0.999 ? "g" : v >= 0.9 ? "a" : "r";
+const hourBars = b => `<div class="bars">${(b || []).map((v, i) => `<i class="${barCls(v)}" title="${24 - i} h ago: ${v == null ? "no data (monitor not running)" : (v * 100).toFixed(v >= 0.999 ? 0 : 1) + "% up"}"></i>`).join("")}</div>`;
+const KNOWN_WHY = {expected: "intentional", acknowledged: "you marked it as known", unchanged: "unchanged for over a day"};
+let lastStates = null;
+function attRow(r, now) {
+  const back = r.known === "acknowledged";
+  const btn = r.known && !back ? "<span></span>" : `<button class="ib" data-ack="${esc(r.id)}" data-sig="${back ? "" : esc(r.sig)}"
+      title="${back ? "Count this as needing attention again" : "Mark as known: stop counting it until it changes"}">${back ? "↺" : "✓"}</button>`;
+  return `<div class="row" data-go="${r.panel}"><span class="dot ${r.known ? "info" : r.state === "bad" ? "critical" : "warning"}"></span>
+    <span><b>${esc(r.title.replace(/https?:\/\//g, ""))}</b>${r.detail || r.known ? `<span class="muted">${esc([r.detail, r.known && KNOWN_WHY[r.known]].filter(Boolean).join(" · "))}</span>` : ""}</span>
+    <span class="w">${ago(now - r.since).replace(" ago", "")}</span>${btn}</div>`;
+}
+async function loadOverview() {
+  const o = await getJSON("api/overview"), now = o.ts;
+  const open = o.attention.filter(r => !r.known), known = o.attention.filter(r => r.known), bad = open.filter(r => r.state === "bad").length;
+  document.title = (bad ? `(${bad}) ` : "") + "Waves ecosystem monitor";   // known issues aren't counted
+  drawTabs(open);
+  render($("#oMeta"), open.length ? (bad ? badge("critical", `${bad} serious`) + " " : "") + (open.length - bad ? badge("warning", `${open.length - bad} to look at`) : "") : "");
+  render($("#attention"), (open.length ? open.map(r => attRow(r, now)).join("") : `<div class="allok">Nothing: everything is working</div>`) +
+    (known.length ? `<details class="sub-d" data-key="att-known"><summary><span class="caret"></span>${known.length} known issue${known.length > 1 ? "s" : ""}, not counted</summary>${known.map(r => attRow(r, now)).join("")}</details>` : ""));
+  const groups = [...new Set(o.tiles.map(t => t.group))], ok = o.tiles.filter(t => t.state === "ok").length;
+  const kn = o.tiles.filter(t => t.known).length;
+  render($("#stMeta"), `${ok} of ${o.tiles.length} working${kn ? ` · ${kn} known issue${kn > 1 ? "s" : ""}` : ""}`);
+  render($("#status"), groups.map(g => `<div class="sg"><span>${esc(g)}</span><div>${o.tiles.filter(t => t.group === g).map(t =>
+    `<span class="st-chip ${t.known ? "known" : t.state}" data-go="${t.panel}" title="${esc([t.reason || t.note || OV_STATE[t.state], `up ${pct(t.uptime_24h)} in 24 h, ${pct(t.uptime_7d)} in 7 d`, t.cov_24h < 0.95 && "the monitor was off for part of that"].filter(Boolean).join(" · "))}"><span class="dot"></span>${esc(t.name)}${
+      t.uptime_24h != null && t.uptime_24h < 99.5 ? `<small>${pct(t.uptime_24h)}</small>` : ""}</span>`).join("")}</div></div>`).join(""));
+  const inTxt = s => s < 0 ? "due" : s < 5400 ? `${Math.max(1, Math.round(s / 60))} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`;
+  render($("#upcoming"), o.upcoming.length ? o.upcoming.slice(0, 8).map(u => `<div class="row date" data-go="${u.panel}"><span class="eta ${u.ts - now < 172800 ? "soon" : ""}">${inTxt(u.ts - now)}</span>
+    <span><b>${esc(u.title)}</b><span class="muted">${esc(u.detail)}</span></span><span class="w">${new Date(u.ts * 1000).toLocaleDateString([], {month: "short", day: "numeric"})}</span></div>`).join("")
+    : `<span class="muted">No votes, activations or expiry dates in sight.</span>`);
+  notifyChanges(o.tiles);
+}
+$("#attention").addEventListener("click", async e => {
+  const a = e.target.closest("[data-ack]"); if (!a) return;
+  await api("api/ack", {method: "POST", body: JSON.stringify({id: a.dataset.ack, sig: a.dataset.sig})});
+  loadOverview();
+});
+
+/* ── what changed: events since you last had the page open ── */
+let SINCE = store.get("wm-since", 0);
+function noteVisit() {   // away for 10+ min = a new visit; what happened in between is "new"
+  if (document.hidden) return;
+  const now = Date.now() / 1000, last = store.get("wm-last", 0);
+  if (last && now - last > 600) { SINCE = last; store.set("wm-since", SINCE); }
+  store.set("wm-last", now);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { noteVisit(); refresh(); } });
+async function loadLatest() {
+  noteVisit();
+  const evs = (await getJSON("api/events?group=1&hours=72&limit=300")).filter(e => e.severity !== "info");
+  const fresh = SINCE ? evs.filter(e => e.ts > SINCE) : [], old = evs.filter(e => !fresh.includes(e)).slice(0, Math.max(3, 8 - fresh.length));
+  render($("#lMeta"), SINCE ? (fresh.length ? badge("unknown", `${fresh.length} new`) : "nothing new") + ` since ${tfmt(SINCE)}` : "last 3 days");
+  render($("#latest"), (evs.length ? fresh.slice(0, 25).map(e => evHtml(e, "lt")).join("") + (fresh.length && old.length ? `<div class="newline">Earlier</div>` : "") + old.map(e => evHtml(e, "lt")).join("")
+    : `<span class="muted">Nothing broke or changed in the last 3 days.</span>`) + `<p class="small" style="margin:6px 0 0"><a href="#events">All events</a></p>`);
+}
+
+/* ── browser notifications (only while this tab is open) ─── */
+const RANKN = {ok: 0, unknown: 0, warn: 1, bad: 2};
+function notifyOn() { return store.get("wm-notify", false) && "Notification" in window && Notification.permission === "granted"; }
+function drawNotifyBtn() { $("#notifyBtn").textContent = notifyOn() ? "🔔 Notifications on" : "🔕 Notifications off"; }
+$("#notifyBtn").onclick = async () => {
+  if (!("Notification" in window)) { alert("This browser doesn't support desktop notifications."); return; }
+  if (notifyOn()) { store.set("wm-notify", false); drawNotifyBtn(); return; }
+  const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+  store.set("wm-notify", perm === "granted");
+  if (perm !== "granted") alert("Notifications are blocked for this page in your browser settings.");
+  drawNotifyBtn();
+};
+drawNotifyBtn();
+function beep(bad) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)(), o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = bad ? 440 : 880; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + (bad ? 0.35 : 0.15)); o.onended = () => ctx.close();
+  } catch {}
+}
+function notifyChanges(tiles) {
+  if (lastStates && notifyOn()) {
+    for (const t of tiles) {
+      const before = lastStates[t.id], now = t.known ? "ok" : t.state;
+      if (before === undefined || before === now) continue;
+      // becoming "known" (acknowledged) isn't a recovery worth a notification
+      const worse = RANKN[now] > RANKN[before], recovered = t.state === "ok" && RANKN[before] > 0;
+      if (!worse && !recovered) continue;
+      new Notification(recovered ? `✅ ${t.name} is working again` : `${t.state === "bad" ? "🔴" : "🟡"} ${t.name}: ${OV_STATE[t.state]}`,
+        {body: t.reason || "", tag: t.id});
+      beep(worse && t.state === "bad");
+    }
+  }
+  lastStates = Object.fromEntries(tiles.map(t => [t.id, t.known ? "ok" : t.state]));
+}
+
+/* ── projects on-chain ───────────────────────────────────── */
+const PROJ_STATE = {ok: ["good", "Working"], restricted: ["warning", "Partly paused"], problem: ["critical", "Problem"],
+  expected: ["unknown", "Paused on purpose"], unknown: ["unknown", "Checking…"]};
+function projChecks(p, html) {
+  const ok = p.checks.filter(c => c.state === "ok"), rest = p.checks.filter(c => c.state !== "ok");
+  return rest.map(html).join("") + (ok.length ? `<details data-key="proj-${esc(p.name)}"><summary class="small"><span class="caret"></span>${ok.length} check${ok.length > 1 ? "s" : ""} OK</summary>${ok.map(html).join("")}</details>` : "");
+}
+async function loadProjects() {
+  const ps = await getJSON("api/protocols");
+  const n = st => ps.filter(p => p.state === st).length;
+  render($("#prMeta"), ps.length ? (n("problem") ? badge("critical", `${n("problem")} with problems`) + " " : "") +
+    (n("restricted") ? badge("warning", `${n("restricted")} partly paused`) + " " : "") +
+    (!n("problem") && !n("restricted") ? badge("good", "All working") : "") +
+    (ps[0]?.checked ? ` checked ${ago(Date.now() / 1000 - ps[0].checked)}` : "") : "waiting for the first check…");
+  render($("#projects"), ps.length ? ps.map(p => {
+    const [cls, txt] = PROJ_STATE[p.state] || PROJ_STATE.unknown;
+    const site = SITES.find(r => r.name === p.site);
+    const siteHtml = site ? `<span class="site">site ${badge((SITE_STATE[site.state] || SITE_STATE.pending)[0], (SITE_STATE[site.state] || SITE_STATE.pending)[1])}</span>` : "";
+    return `<div class="proj"><div class="top"><b>${esc(p.name)}</b>${badge(cls, txt)}${siteHtml}</div>
+      ${p.note ? `<div class="pnote">${esc(p.note)}</div>` : ""}
+      ${projChecks(p, c => `<div class="chk"><span class="dot ${c.state}"></span><span>${esc(c.label)}
+        ${c.address ? `<a class="drill mono small" data-q="${esc(c.address)}" title="Explain this contract"> ${short(c.address)}</a>` : ""}
+        <span class="d" title="${esc(c.detail || "")}">${esc(c.detail || "")}</span></span></div>`)}</div>`;
+  }).join("") : `<span class="muted">No projects configured — add [[protocols]] in config.toml.</span>`);
+}
+
+/* ── prices ──────────────────────────────────────────────── */
+async function loadMarkets() {
+  const [m, sp] = await Promise.all([getJSON("api/markets"), null]);
+  const coins = (m.coins || []).filter(c => c.tile !== false);
+  const series = await getJSON("api/spark?hours=24&points=48&names=" + coins.map(c => "price:" + c.symbol).join(","));
+  const srcs = [...new Set(coins.map(c => c.source).filter(Boolean))];
+  render($("#pMeta"), m.ts ? `${srcs.join(" + ") || "—"} · updated ${ago(Date.now() / 1000 - m.ts)}` : "waiting for first update…");
+  render($("#prices"), coins.length ? `<table class="ptab"><tbody>${coins.map(c => {
+    const ch = c.change_24h, cls = ch == null ? "" : ch >= 0 ? "up" : "down";
+    return `<tr data-q="${esc(c.asset_id || "")}" title="${esc(c.note || "Click to explain this token")}"><td>${esc(c.symbol)}</td>
+      <td class="num"><b>${c.usd == null ? "—" : money(c.usd)}</b></td><td class="num ${cls}">${ch == null ? "" : (ch >= 0 ? "▲" : "▼") + Math.abs(ch).toFixed(1) + "%"}</td>
+      <td>${spark(series["price:" + c.symbol], {w: 160, h: 18, unit: "USD", dec: 6, label: c.symbol + " price 24h"})}</td>
+      <td class="num muted small">${c.note ? esc(c.note) : c.volume_24h == null ? "" : "vol " + money(c.volume_24h)}</td></tr>`;
+  }).join("")}</tbody></table>` : `<span class="muted">Waiting for the first price update…</span>`);
+}
+$("#prices").addEventListener("click", e => {
+  const t = e.target.closest("tr[data-q]"); if (t && t.dataset.q && t.dataset.q !== "WAVES" && !e.target.closest("svg")) explain(t.dataset.q);
+});
+
+/* ── XTN ─────────────────────────────────────────────────── */
+async function loadXtn() {
+  const [x, sp] = await Promise.all([getJSON("api/xtn"), getJSON("api/spark?hours=72&points=60&names=xtn_supply,xtn_buyback_balance")]);
+  const st = x.status || {};
+  if (!st.checked) { render($("#xtn"), `<span class="muted">Waiting for the first XTN check…</span>`); return; }
+  const state = {working: "good", idle: "warning", stopped: "critical"}[st.state] || "unknown";
+  render($("#xMeta"), badge(state, st.state_text || "—"));
+  const now = Date.now() / 1000;
+  const ops = (x.ops || []).map(o => `<tr><td>${tfmt(o.ts)}</td><td class="num">${o.waves_delta < 0 ? num(-o.waves_delta / 1e8, 2) : "—"}</td>
+      <td class="num">${o.xtn_to_neutrino ? num(o.xtn_to_neutrino / 1e6, 1) : o.xtn_burned ? num(o.xtn_burned / 1e6, 0) + " burned" : "—"}</td><td>${link(o.caller)}</td>
+      <td><a href="${explorers.waves}/tx/${o.id}" target="_blank" rel="noopener">tx</a> <a class="drill" data-q="${o.id}">ⓘ</a></td></tr>`).join("");
+  const rel = (x.related || []).map(r => `<tr><td>${link(r.addr, r.name || short(r.addr))}</td>
+      <td class="muted small" title="${esc(r.note || "")}">${esc(r.source)}</td><td class="num">${r.volume ? num(r.volume, 0) : "—"}</td>
+      <td>${r.watched ? '<span class="muted small">watching</span>' : `<button class="btn" data-watch="${r.addr}" data-name="${esc(r.name || "")}">Watch</button>`}</td></tr>`).join("");
+  const n = st.neutrino || {};
+  const oracleAge = n.oracle_updated ? now - n.oracle_updated : null;
+  const oracleOff = n.oracle_price && n.waves_market_price ? (n.oracle_price / n.waves_market_price - 1) * 100 : null;
+  const usd = v => v == null ? "—" : money(v);
+  const wound = !!n.swaps_blocked;   // planned shutdown: stale oracle and tiny collateral are expected
+  const neutrino = !n.checked ? "" : `<details class="sub-d" data-key="neu"><summary><span class="caret"></span>Neutrino protocol ${n.swaps_blocked ? badge("warning", "Swaps blocked") : badge("good", "Swaps open")}
+      ${n.control_blocked ? badge("critical", "Whole system blocked") : ""}</summary>
+    ${n.blocked_reason ? `<p class="small">Reason recorded on-chain: “${esc(n.blocked_reason)}”${n.blocked_by ? ` (set by ${link(n.blocked_by)})` : ""}</p>` : ""}
+    <div class="kv">
+      <div><span>Collateral (main contract)</span><b class="num">${usd(n.collateral_usd)}</b>
+        <small>vs XTN market value ${usd(n.market_value_usd)}${n.coverage_pct != null ? ` → <b style="color:var(--ink)">${n.coverage_pct < 1 ? n.coverage_pct.toFixed(2) : n.coverage_pct.toFixed(1)}%</b> covered${wound ? ' <span class="expected">(expected while wound down)</span>' : ""}` : ""}</small></div>
+      <div><span>XTN staked</span><b class="num">${num(n.staked, 0)}</b><small>${fmtN(n.stakers)} wallets${st.breakdown?.vires_vesting_stake ? ` · incl. ${num(st.breakdown.vires_vesting_stake, 0)} from Vires vesting (one of those wallets); same XTN as in the supply table` : ""}</small></div>
+      <div><span>Price oracle (WAVES)</span><b class="num">${n.oracle_price == null ? "—" : money(n.oracle_price)}</b>
+        <small>${oracleAge != null ? `last update ${ago(oracleAge)}` : "no recent update found"}${oracleOff != null && Math.abs(oracleOff) > 10 ? ` · <span class="${wound ? "expected" : "down"}" title="${wound ? "Expected: Neutrino is wound down and its oracle no longer updates" : ""}">market is ${money(n.waves_market_price)} (${oracleOff > 0 ? "+" : ""}${oracleOff.toFixed(0)}%)${wound ? " · expected" : ""}</span>` : ""}</small></div>
+    </div>
+    ${(n.basket || []).length ? `<details class="sub-d" data-key="neu-basket"><summary><span class="caret"></span>Collateral basket (${n.basket.length} assets)</summary>
+      <table><thead><tr><th>Asset</th><th class="num">Target weight</th><th class="num">Held by main contract</th></tr></thead><tbody>${
+        n.basket.map(b => `<tr><td><a class="drill" data-q="${esc(b.asset)}">${esc(b.name)}</a></td><td class="num">${b.weight_pct.toFixed(1)}%</td><td class="num">${num(b.balance, 2)}</td></tr>`).join("")}</tbody></table></details>` : ""}
+    ${n.wavescap_warning ? `<p class="muted small">WavesCap: ${esc(n.wavescap_warning.replace(/<[^>]+>/g, ""))}</p>` : ""}
+    <p class="muted small">The Neutrino contracts behind XTN, NSBT and SURF are on the watch list (code changes; key settings on the main, staking, auction and liquidation contracts).</p>
+  </details>`;
+  const b = st.breakdown;
+  const pc = (v, of) => of ? (v / of * 100).toFixed(v / of < 0.01 || v / of > 0.99 ? 2 : 1) + "%" : "—";
+  const SEG = [["locked_total", "#9b6bff", "Locked in Neutrino"], ["vires_old_vesting", "#e07b39", "Vires older vesting"],
+               ["vires_vesting_stake", "#f0b34a", "Vires current vesting (staked)"], ["other_stakers", "var(--series)", "Other stakers"],
+               ["free", "var(--good)", "Free"]];
+  const sw = c => `<i style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:${c}"></i>`;
+  const row = (label, v, of, note, cls = "") => `<tr class="${cls}"><td>${label}</td><td class="num">${v == null ? "—" : num(v, 0)}</td>
+      <td class="num muted">${of ? pc(v, of) : ""}</td><td class="muted small">${note || ""}</td></tr>`;
+  let supply = "";
+  if (b && b.vires_old_vesting != null) {
+    const vb = b.vesting_book, hc = b.holders_check, A = b.addresses || {};
+    const checks = [...(b.checks || []),
+      ...(hc ? [{name: `All ${fmtN(hc.holders)} holder balances add up to the total (block ${fmtN(hc.height)})`, ok: hc.sum_ok, detail: num(hc.sum, 6)},
+                {name: "“Free” matches the sum of every other holder's balance", ok: hc.free_ok,
+                 detail: `${num(hc.free_by_holders, 0)} counted vs ${num(hc.free_computed, 0)} computed (balances move between the two reads)`}] : [])];
+    supply = `<div class="neu"><h3>XTN supply ${badge(b.all_ok && (!hc || (hc.sum_ok && hc.free_ok)) ? "good" : "critical",
+        b.all_ok && (!hc || (hc.sum_ok && hc.free_ok)) ? "adds up" : "check failed")}</h3>
+    <div class="sbar" title="Every XTN that exists, by who holds it">${SEG.map(([k, c, t]) =>
+      `<i style="width:${(b[k] || 0) / b.total * 100}%;background:${c}" title="${t}: ${num(b[k], 0)} (${pc(b[k], b.total)})"></i>`).join("")}</div>
+    <div class="small" style="display:flex;flex-wrap:wrap;gap:3px 14px">${SEG.map(([k, c, t]) => `<span>${sw(c)}${t} <b class="num">${pc(b[k], b.total)}</b></span>`).join("")}</div>
+    <details class="sub-d" data-key="xtn-table"><summary><span class="caret"></span>Who holds how much</summary><table class="stable"><tbody>
+      ${row("<b>Total supply</b> (exists on-chain)", b.total, null, `${signed(st.supply_change_24h)} 24h · not reissuable, can only shrink`, "tot")}
+      ${row(sw(SEG[0][1]) + "Locked in Neutrino", b.locked_total, b.total,
+            `not circulating · ${b.locked.map(l => link(l.address)).join(", ")} · ${signed(b.locked_change_24h)} 24h (buybacks land here)`)}
+      ${row("<b>Circulating</b> = total − locked", b.circulating, b.total, b.market_cap_usd ? `market cap ${money(b.market_cap_usd)}` : "", "sub")}
+      ${row("&nbsp;&nbsp;" + sw(SEG[1][1]) + "Vires older vesting", b.vires_old_vesting, b.total,
+            `held directly by ${link(A.vires_old_vesting, "Vires usdnVesting")} · <a data-map="${A.vires_old_vesting}">🗺</a> · no regular withdrawals since 2022`)}
+      ${row("&nbsp;&nbsp;XTN staking contract", b.staking, b.total, `${link(A.staking, "Neutrino XTN Staking")} holds this; split below`)}
+      ${row("&nbsp;&nbsp;&nbsp;&nbsp;" + sw(SEG[2][1]) + "Vires current vesting", b.vires_vesting_stake, b.total,
+            `staked by ${link(A.vires_vesting, "Vires vesting")} (its stake in the staking contract's books)`)}
+      ${row("&nbsp;&nbsp;&nbsp;&nbsp;" + sw(SEG[3][1]) + "Other stakers", b.other_stakers, b.total, "everyone else's stake, plus rewards not yet paid out")}
+      ${row("&nbsp;&nbsp;" + sw(SEG[4][1]) + "<b>Free</b>: everyone else", b.free, b.total,
+            `${hc ? fmtN(hc.holders - 2 - b.locked.length) + " holders" : "all other holders"} incl. wallets, DEX pools, lending markets${b.free_cap_usd ? ` · ${money(b.free_cap_usd)}` : ""}`, "sub")}
+      ${row("Burned since launch", b.burned, null, b.issued ? `of ${num(b.issued, 0)} issued in Nov 2019 (${pc(b.burned, b.issued)}); not part of the total` : "", "dim")}
+    </tbody></table></details>
+    <p class="small" style="margin:6px 0 2px"><b>In Vires vesting overall: ${num(b.vires_vesting_total, 0)} XTN</b>
+      <span class="muted">(${pc(b.vires_vesting_total, b.total)} of all XTN, ${pc(b.vires_vesting_total, b.circulating)} of circulating · ${signed(b.vesting_change_24h)} 24h)</span></p>
+    ${vb ? `<details class="sub-d" data-key="xtn-vest"><summary><span class="caret"></span>Vires current vesting: what it owes (${fmtN(vb.accounts)} accounts)</summary>
+      <div class="kv">
+        <div><span>Owed to users (vesting records)</span><b class="num">${num(vb.owed, 0)}</b><small>a claim on the stake, not extra XTN: never added to the supply</small></div>
+        <div><span>Held for it (staked)</span><b class="num">${num(vb.held, 0)}</b><small>${vb.gap > 0 ? `<span class="down">${num(vb.gap, 0)} less than owed</span> (pending rewards and adjustments may cover part)` : "covers what is owed"}</small></div>
+        <div><span>Can leave vesting per day</span><b class="num">${vb.daily_cap == null ? "—" : num(vb.daily_cap, 0)}</b><small>global daily cap for all users${vb.days_at_cap ? ` · ≈ ${Math.round(vb.days_at_cap)} days to pay out at this pace` : ""}</small></div>
+      </div>
+      <p class="muted small">From ${link(A.vires_vesting_book, "Vires' vesting records")} and the contract's own adviseU status call; refreshed hourly (${ago(Date.now() / 1000 - vb.checked)}).</p></details>` : ""}
+    <details class="sub-d" data-key="xtn-checks"><summary><span class="caret"></span>Checks (${checks.filter(c => c.ok).length}/${checks.length} passed)</summary>
+      ${checks.map(c => `<div class="small">${c.ok ? '<span class="up">✓</span>' : '<span class="down">✗</span>'} ${esc(c.name)} <span class="muted">· ${esc(c.detail || "")}</span></div>`).join("")}
+      ${hc ? "" : `<p class="muted small">The full holder-by-holder check runs once a day (it reads every holder's balance).</p>`}
+      <p class="muted small">Not counted as locked, so they're in “free”: Neutrino's other collateral contracts and the Vires LP minter, because WavesCap counts them as circulating.</p></details>
+    </div>`;
+  }
+  render($("#xtn"), `<div class="small muted">${link(x.buyback_address, "Buyback contract")} · ${st.receiving ? "gets a share of every block reward" : "not a reward recipient right now"} · last buyback <b style="color:var(--ink)">${st.last_buyback ? ago(now - st.last_buyback) : "none seen"}</b></div>
+    <div class="kv">
+      <div><span>Total supply, last 3 days</span><b class="num">${num(st.supply, 0)}</b><small>${signed(st.supply_change_24h)} 24h · ${signed(st.supply_change_7d)} 7d</small>${spark(sp.xtn_supply, {w: 140, h: 18, unit: "XTN", dec: 0, label: "XTN supply 3 days"})}</div>
+      <div><span>Buyback wallet</span><b class="num">${num(st.buyback_balance, 0)} WAVES</b><small>${signed(st.balance_change_24h, 0)} 24h</small>${spark(sp.xtn_buyback_balance, {w: 140, h: 18, unit: "WAVES", dec: 0, label: "Buyback wallet 3 days"})}</div>
+      <div><span>Last 24 h</span><b class="num">${st.ops_24h ?? 0} buybacks</b><small title="The buyback buys XTN and sends it to the Neutrino main contract (out of circulation) rather than burning it">${num(st.waves_spent_24h, 0)} WAVES → ${num(st.xtn_to_neutrino_24h, 0)} XTN to Neutrino${st.xtn_burned_24h ? ` · ${num(st.xtn_burned_24h, 0)} burned` : ""}${st.leaking ? ' · <span class="down">none delivered!</span>' : ""}</small></div>
+    </div>
+    ${supply}${neutrino}
+    <details class="sub-d" data-key="xtn-ops"><summary><span class="caret"></span>Recent buybacks (${(x.ops || []).length})</summary>
+      ${ops ? `<div class="scroll" style="max-height:240px"><table><thead><tr><th>When</th><th class="num">WAVES</th><th class="num">XTN to Neutrino</th><th>By</th><th></th></tr></thead><tbody>${ops}</tbody></table></div>`
+            : `<p class="muted small">None recorded yet.</p>`}</details>
+    <details class="sub-d" data-key="xtn-rel"><summary><span class="caret"></span>Contracts that move XTN (${(x.related || []).length})</summary>
+      <div class="scroll" style="max-height:260px"><table><thead><tr><th>Contract</th><th>Seen as</th><th class="num">XTN 30d</th><th></th></tr></thead><tbody>${rel}</tbody></table></div></details>`);
+}
+
+/* ── protocol ────────────────────────────────────────────── */
+async function loadProtocol() {
+  const p = await getJSON("api/protocol");
+  const r = p.rewards;
+  if (!r) { render($("#protocol"), `<span class="muted">Waiting for the first protocol check…</span>`); return; }
+  const now = Date.now() / 1000, v = r.votes || {}, th = r.votingThreshold || 1;
+  const who = a => a === r.dao ? "DAO" : a === r.xtn ? "XTN buyback" : "generator";
+  const shares = Object.entries(r.shares || {}).map(([a, x]) => `<span class="chip" title="${esc(a)}">${who(a)} ${num(x / 1e8, 2)}</span>`).join(" ");
+  const voting = (p.features || []).filter(f => f.status === "VOTING").length;
+  render($("#ptMeta"), (r.in_vote ? badge("unknown", "reward vote open") : "") + (voting ? " " + badge("warning", `${voting} feature vote${voting > 1 ? "s" : ""}`) : "") +
+    ` ${ago(now - r.checked)}`);
+  const fm = p.features_meta || {};
+  const feats = (p.features || []).map(f => {
+    const pc = f.support != null && fm.votingThreshold ? Math.min(100, f.support / fm.votingThreshold * 100) : null;
+    const proj = f.projected != null ? `<div class="muted small">${num(pc, 0)}% · heading for ${fmtN(f.projected)} of ${fmtN(fm.votingThreshold)}${f.projected >= fm.votingThreshold ? " (would pass)" : ""}</div>` : "";
+    return `<tr><td class="num">#${f.id}</td><td>${esc(f.name)}${proj}</td><td>${badge(f.status === "ACTIVATED" ? "good" : f.status === "APPROVED" ? "warning" : "unknown", f.status.toLowerCase())}</td>
+      <td style="width:110px">${pc != null ? `<div class="bar" title="${fmtN(f.support)} of ${fmtN(fm.votingThreshold)} blocks needed in this voting period"><i style="width:${pc}%"></i></div>` : f.height ? `<span class="muted small">at ${fmtN(f.height)}</span>` : ""}</td></tr>`;
+  }).join("");
+  const g = p.generators || {}, top = (g.top || []).slice(0, 6);
+  const gens = top.map(x => `<tr><td>${link(x.addr, x.name || short(x.addr))}</td><td class="num">${fmtN(x.blocks)}</td>
+      <td style="width:120px"><div class="bar"><i style="width:${x.share}%"></i></div></td><td class="num">${num(x.share, 1)}%</td></tr>`).join("");
+  const rel = Object.entries(p.releases || {}).map(([repo, x]) => `<tr><td>${esc(repo)}</td><td><a href="${esc(x.url || "#")}" target="_blank" rel="noopener">${esc(x.tag)}</a>${x.mandatory ? ' <span class="tag cl">mandatory</span>' : ""}</td><td class="muted small">${x.published ? esc(x.published.slice(0, 10)) : ""}</td></tr>`).join("");
+  const pr = r.progress, sides = (pr || {}).sides || {};
+  const projTxt = k => sides[k] ? ` · heading for ${fmtN(sides[k].projected)}${sides[k].will_pass ? " (would pass)" : ""}` : "";
+  const fmEnd = fm.nextCheck && fm.height ? ` Feature voting period ends at block ${fmtN(fm.nextCheck)} (~${Math.max(0, Math.round((fm.nextCheck - fm.height) / 60))} h).` : "";
+  const dao = (p.dao_flows || {}).list || [];
+  const daoRows = dao.map(d => `<tr><td>${link(d.addr, d.name || short(d.addr))}</td><td class="num">${num(d.waves_24h || 0, 2)}</td><td class="num">${fmtN(d.payments_24h || 0)}</td>
+      <td class="muted small">${d.last ? ago(now - d.last) : "—"}</td></tr>`).join("");
+  const net = p.network || {}, nodes = (p.nodes || {}).list || {}, maj = (p.nodes || {}).majority;
+  const verChips = Object.entries(net.versions || {}).map(([v, n]) => `<span class="chip">${esc(v)}: ${fmtN(n)}</span>`).join(" ");
+  const nodeRows = Object.entries(nodes).sort((a, b) => (b[1].mine ? 1 : 0) - (a[1].mine ? 1 : 0)).map(([u, x]) =>
+    `<tr><td>${esc(u.replace(/^https?:\/\//, ""))}${x.mine ? ' <span class="chip">yours</span>' : ""}</td><td class="num">${x.height ? fmtN(x.height) : "—"}</td>
+      <td>${!x.ok ? '<span class="muted">no answer</span>' : x.agrees === false ? '<span class="ok-n">other chain</span>' : x.agrees ? '<span class="ok-y">same block</span>' : '<span class="muted">—</span>'}</td>
+      <td class="muted small">${esc(x.version || "")}</td></tr>`).join("");
+  render($("#protocol"), `<div class="kv">
+      <div><span>Block reward</span><b class="num">${num(r.currentReward / 1e8, 2)} WAVES</b><small>${r.boost_left != null ? (r.boost_left ? `×10 boost: ${fmtN(r.boost_left)} blocks left (~${Math.round(r.boost_left / 1440)} d)` : "boost ended") : "&nbsp;"}</small></div>
+      <div><span>WAVES supply</span><b class="num">${num((r.totalWavesAmount || 0) / 1e8, 0)}</b><small>${signed(r.supply_24h)} 24h</small></div>
+      <div><span>DAO treasury</span><b class="num">${r.dao_balance == null ? "—" : num(r.dao_balance, 0) + " WAVES"}</b><small>${signed(r.dao_change_24h)} 24h · ${r.dao ? link(r.dao, "address") : ""}</small></div>
+    </div>
+    <div class="small muted">Each block pays: ${shares || "—"}</div>
+    <div class="vote"><span class="muted">Raise ↑</span><div class="bar"><i class="up" style="width:${Math.min(100, (v.increase || 0) / th * 100)}%"></i></div><span class="num">${fmtN(v.increase || 0)} / ${fmtN(th)}</span>
+      <span class="muted">Lower ↓</span><div class="bar"><i class="dn" style="width:${Math.min(100, (v.decrease || 0) / th * 100)}%"></i></div><span class="num">${fmtN(v.decrease || 0)} / ${fmtN(th)}</span></div>
+    <div class="small muted">${r.in_vote ? `Reward vote open: ${fmtN((pr || {}).blocks_left ?? (r.nextCheck - r.height))} blocks (~${Math.round(((pr || {}).blocks_left ?? 0) / 60)} h) left; the result applies at block ${fmtN(r.nextCheck)}. Raise${projTxt("increase")}; lower${projTxt("decrease")}.` : `Next reward vote starts at block ${fmtN(r.votingIntervalStart)}.`}</div>
+    <details class="sub-d" data-key="pr-feat" open><summary><span class="caret"></span>Feature votes (${(p.features || []).length})</summary>
+      ${feats ? `<table><tbody>${feats}</tbody></table><p class="muted small" style="margin:4px 0 0">${fmEnd} You get a warning once a vote reaches 80% of the blocks needed.</p>` : `<p class="muted small">No feature is being voted on.</p>`}</details>
+    <details class="sub-d" data-key="pr-dao"><summary><span class="caret"></span>Where the DAO treasury's money goes (${dao.length} addresses)</summary>
+      ${daoRows ? `<table><thead><tr><th>Paid to</th><th class="num">WAVES, 24 h</th><th class="num">Payments</th><th>Last</th></tr></thead><tbody>${daoRows}</tbody></table>
+        <p class="muted small" style="margin:4px 0 0">A payment to a new address raises a warning.</p>` : `<p class="muted small">Not checked yet.</p>`}</details>
+    <details class="sub-d" data-key="pr-net"><summary><span class="caret"></span>Waves node network (${fmtN(net.peers || 0)} nodes connected)</summary>
+      ${net.peers ? `<div class="small">${net.updated != null && net.latest ? `<b>${fmtN(net.updated)} of ${fmtN(net.peers)}</b> run ${esc(net.latest)} or newer (${num(net.updated / net.peers * 100, 0)}%). ` : ""}Versions: ${verChips}</div>` : `<p class="muted small">Not checked yet.</p>`}
+      ${nodeRows ? `<table style="margin-top:6px"><thead><tr><th>Node (public API)</th><th class="num">Height</th><th>Block ${fmtN((p.nodes || {}).at || 0)}</th><th>Version</th></tr></thead><tbody>${nodeRows}</tbody></table>
+        <p class="muted small" style="margin:4px 0 0">${maj && maj.id ? `${fmtN(maj.n)} of ${fmtN(maj.of)} nodes are on the same block. ` : ""}Nodes found among the peers that answer publicly are compared with yours, so when two disagree the majority shows which one is wrong.</p>` : ""}</details>
+    <details class="sub-d" data-key="pr-gen"><summary><span class="caret"></span>Block generators, 24 h (${fmtN(g.count || 0)})</summary>
+      ${gens ? `<table><thead><tr><th>Generator</th><th class="num">Blocks</th><th></th><th class="num">Share</th></tr></thead><tbody>${gens}</tbody></table>` : `<p class="muted small">Collecting blocks…</p>`}</details>
+    <details class="sub-d" data-key="pr-rel"><summary><span class="caret"></span>Latest node software</summary>
+      ${rel ? `<table><tbody>${rel}</tbody></table>` : `<p class="muted small">Not checked yet.</p>`}</details>`);
+}
+
+/* ── DeFi ────────────────────────────────────────────────── */
+const pctc = v => v == null ? "—" : `<span class="${v >= 0 ? "up" : "down"}">${v >= 0 ? "+" : ""}${v.toFixed(1)}%</span>`;
+async function loadDefi() {
+  const d = await getJSON("api/defi");
+  const ch = Object.entries(d.chains || {});
+  const pegs = d.pegs || [];
+  const off = pegs.filter(x => x.state === "off peg").length;
+  render($("#dMeta"), (off ? badge("critical", `${off} off peg`) : pegs.length ? badge("good", "pegs OK") : "") + (d.checked ? ` ${ago(Date.now() / 1000 - d.checked)}` : " waiting…"));
+  const rows = (d.protocols || []).filter(p => p.tvl >= 1000).slice(0, 14).map(p => `<tr><td><a href="https://defillama.com/protocol/${esc(p.slug)}" target="_blank" rel="noopener">${esc(p.name)}</a>
+      <span class="muted small">${esc(p.category || "")}</span></td><td class="num">${money(p.tvl)}</td><td class="num">${pctc(p.chg_1h)}</td><td class="num">${pctc(p.chg_24h)}</td></tr>`).join("");
+  const pg = pegs.map(x => `<span class="chip" title="${esc(x.name)} · 24h volume ${money(x.volume_24h)} · ${esc(x.state)}">${badge(x.state === "on peg" ? "good" : x.state === "off peg" ? "critical" : "unknown", x.code)} ${money(x.usd)}</span>`).join(" ");
+  render($("#defi"), (ch.length ? `<div class="kv">${ch.map(([k, v]) => `<div><span>${esc(k)} TVL</span><b class="num">${money(v.tvl)}</b><small>${v.chg_24h == null ? "—" : (v.chg_24h >= 0 ? "+" : "") + v.chg_24h.toFixed(1) + "% 24h"}</small></div>`).join("")}</div>` : "") +
+    (rows ? `<div class="scroll" style="max-height:300px"><table><thead><tr><th>Protocol</th><th class="num">TVL</th><th class="num">1 h</th><th class="num">24 h</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<span class="muted">Waiting for DefiLlama…</span>`) +
+    (pg ? `<div class="sub-d"><div class="small muted" style="margin-bottom:4px">Stablecoins on Waves (should be $1; grey = too little trading to judge)</div><div style="display:flex;gap:4px;flex-wrap:wrap">${pg}</div></div>` : ""));
+}
+
+/* ── Unit Zero ───────────────────────────────────────────── */
+async function loadUnit0() {
+  const [u, sp] = await Promise.all([getJSON("api/unit0"), getJSON("api/spark?hours=6&points=60&names=unit0_gas_pct,unit0_txs")]);
+  if (!u.checked) { render($("#unit0z"), `<span class="muted">Waiting for Unit Zero blocks…</span>`); return; }
+  render($("#uMeta"), `${fmtN(u.blocks_1h)} blocks/1h · ${ago(Date.now() / 1000 - u.checked)}`);
+  const flows = Object.entries(u.flows_24h || {}).map(([t, f]) => `<tr><td>${esc(t)}</td><td class="num">${num(f.to || 0, 2)}</td><td class="num">${num(f.from || 0, 2)}</td></tr>`).join("");
+  render($("#unit0z"), `<div class="kv">
+      <div><span>Transactions</span><b class="num">${num(u.txs_per_block, 2)}/block</b><small>${fmtN(u.txs_1h)} in 1 h</small>${spark(sp.unit0_txs, {w: 140, h: 18, unit: "txs", dec: 0, label: "Unit Zero txs per block"})}</div>
+      <div><span>Gas used</span><b class="num">${num(u.gas_pct, 1)}%</b><small>base fee ${num(u.base_fee_gwei, 3)} gwei</small>${spark(sp.unit0_gas_pct, {w: 140, h: 18, unit: "%", dec: 1, label: "Unit Zero gas used"})}</div>
+      <div><span>Miners (1 h)</span><b class="num">${fmtN(u.miners_1h)}</b><small>top one made ${num(u.top_miner_share, 0)}% of blocks</small></div>
+      <div><span>UNIT0 on Waves</span><b class="num">${num(u.waves_supply, 0)}</b><small>${signed(u.waves_supply_24h)} 24h (bridge mints/burns)</small></div>
+    </div>
+    <div class="small muted">Bridge, 24 h: Waves → Unit Zero ≈ ${money(u.to_usd_24h)} · Unit Zero → Waves ≈ ${money(u.from_usd_24h)} · ${fmtN(u.bridge_in_1h)} deposits credited on Unit Zero in 1 h</div>
+    ${flows ? `<details class="sub-d" data-key="u0-flows"><summary><span class="caret"></span>Bridge flows by token, 24 h</summary><table><thead><tr><th>Token</th><th class="num">To Unit Zero</th><th class="num">To Waves</th></tr></thead><tbody>${flows}</tbody></table></details>` : ""}`);
+}
+
+/* ── exchanges ───────────────────────────────────────────── */
+async function loadExchanges() {
+  const x = await getJSON("api/exchanges");
+  const cell = (s, k) => !s || !s.listed ? `<span class="muted">—</span>` : s[k] === undefined ? `<span class="muted">n/a</span>` : s[k] ? `<span class="ok-y">open</span>` : `<span class="ok-n">closed</span>`;
+  let bad = 0; const many = (x.symbols || []).length > 1;
+  const rows = (x.exchanges || []).flatMap(e => (x.symbols || []).map(sym => {
+    const s = e.status[sym];
+    if (s && s.listed && (s.deposit === false || s.withdraw === false || s.warning)) bad++;
+    return `<tr><td>${esc(e.name)}</td>${many ? `<td>${esc(sym)}</td>` : ""}<td>${cell(s, "deposit")}</td><td>${cell(s, "withdraw")}</td>
+      <td>${s && s.warning ? `<span class="ok-n">warning</span>` : s && s.listed ? "" : `<span class="muted small">not listed</span>`}</td></tr>`;
+  })).join("");
+  render($("#exMeta"), bad ? badge("warning", `${bad} restricted`) : rows ? badge("good", "all open") : "waiting…");
+  render($("#exchanges"), rows ? `<table><thead><tr><th>Exchange</th>${many ? "<th>Coin</th>" : ""}<th>${many ? "" : esc((x.symbols || [])[0]) + " d"}${many ? "D" : ""}eposits</th><th>Withdrawals</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="muted small" style="margin:6px 0 0">From each exchange's public API. Upbit only publishes trading warnings, not deposit status.</p>` : `<span class="muted">Waiting for the first check…</span>`);
+}
+
+/* ── watched contracts ───────────────────────────────────── */
+const MODES = {full: "code + all data", patterns: "code + key settings", script: "code only"};
+async function loadContracts() {
+  const rows = await getJSON("api/contracts");
+  const now = Date.now() / 1000;
+  const recent = rows.filter(r => r.script_changed && r.versions > 1 && now - r.script_changed < 7 * 86400);
+  render($("#cMeta"), `${rows.length} watched ` + (recent.length ? badge("warning", `${recent.length} code change${recent.length > 1 ? "s" : ""} in 7 d`) : badge("good", "no code changes in 7 d")));
+  const line = r => `<tr>
+    <td title="${esc(r.address)}${r.script_hash ? " · hash " + esc(r.script_hash) : ""}${r.complexity ? " · complexity " + r.complexity : ""}">${esc(r.short)}
+      <span class="muted mono small">${link(r.address, short(r.address))}</span></td>
+    <td class="muted">${MODES[r.mode] || esc(r.mode)}${r.balance_change_pct ? " · balance" : ""}</td>
+    <td>${r.script_changed && r.versions > 1 ? badge(recent.includes(r) ? "warning" : "unknown", "code changed " + ago(now - r.script_changed)) : ""}</td>
+    <td style="text-align:right;white-space:nowrap"><button class="btn" ${r.versions ? "" : "disabled"} data-diff="${r.address}" data-name="${esc(r.name)}">${r.versions > 1 ? "Diff" : "Code"}</button>
+      <button class="btn" data-q2="${r.address}" title="Explain this address">ⓘ</button>
+      <button class="btn" data-map="${r.address}" title="Map who this contract deals with">🗺</button>
+      <button class="btn del" data-del="${r.address}" data-name="${esc(r.name)}" title="Stop watching" aria-label="Remove ${esc(r.name)}">✕</button></td></tr>`;
+  // "PowerDAO · Config" belongs to PowerDAO; names without a project go under Other
+  const groups = {};
+  rows.forEach(r => { const [g, ...rest] = r.name.split(" · "); r.short = rest.join(" · ") || r.name; (groups[rest.length ? g : "Other"] ||= []).push(r); });
+  render($("#contracts"), rows.length ? Object.entries(groups).sort((a, b) => (a[0] === "Other") - (b[0] === "Other")).map(([g, list]) => {
+    const ch = list.filter(r => recent.includes(r));
+    return `<details class="cg" data-key="cg-${esc(g)}"${ch.length ? " open" : ""}><summary><span class="caret"></span><b>${esc(g)}</b><span class="muted small">${list.length} contract${list.length > 1 ? "s" : ""}</span>
+      <span>${ch.length ? badge("warning", `code changed: ${ch.map(r => r.short).join(", ")}`) : ""}</span></summary><div style="overflow-x:auto"><table><tbody>${list.map(line).join("")}</tbody></table></div></details>`;
+  }).join("") : `<div class="muted">Nothing watched yet: add an address below.</div>`);
+}
+$("#contracts").addEventListener("click", async e => {
+  const d = e.target.closest("[data-diff]"), del = e.target.closest("[data-del]"), q = e.target.closest("[data-q2]");
+  if (d) showDiff(d.dataset.diff, d.dataset.name);
+  if (q) explain(q.dataset.q2);
+  if (del) {
+    if (!confirm(`Stop watching ${del.dataset.name}?\n${del.dataset.del}\n\nIts saved code history will be removed too.`)) return;
+    const r = await api(`api/watch/${del.dataset.del}`, {method: "DELETE"});
+    let detail = r.status; try { detail = (await r.json()).detail; } catch {}
+    $("#addMsg").textContent = r.ok ? `Removed ${del.dataset.name}.` : `Couldn't remove: ${detail}`;
+    loadContracts();
+  }
+});
+$("#addForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = $("#addAddr").value.trim();
+  if (!text) { $("#addMsg").textContent = "Paste at least one address."; return; }
+  $("#addMsg").textContent = "Checking…";
+  const r = await api("api/watch", {method: "POST", body: JSON.stringify({addresses: text, name: $("#addName").value, mode: $("#addMode").value, balance_alerts: $("#addBal").checked})});
+  let res = {}; try { res = await r.json(); } catch {}
+  if (!r.ok) { $("#addMsg").textContent = "Error: " + (res.detail?.[0]?.msg || res.detail || `server returned ${r.status}`); return; }
+  const parts = [];
+  if (res.added.length) parts.push(`Added ${res.added.map(a => a.name).join(", ")}.`);
+  if (res.skipped.length) parts.push(`Skipped ${res.skipped.map(x => `${short(x.address)} (${x.reason})`).join(", ")}.`);
+  if (res.rejected.length) parts.push(`Not Waves addresses: ${res.rejected.map(t => t.slice(0, 12) + (t.length > 12 ? "…" : "")).join(", ")}.`);
+  $("#addMsg").textContent = parts.join(" ") || "No Waves mainnet addresses (3P…) found in that text.";
+  if (res.added.length) { $("#addAddr").value = ""; $("#addName").value = ""; $("#addBal").checked = false; }
+  loadContracts(); setTimeout(loadContracts, 6000);
+});
+async function showDiff(addr, name) {
+  const r = await getJSON(`api/script_diff?address=${addr}`);
+  $("#dlgTitle").textContent = r.diff ? `${name}: ${r.from.hash} → ${r.to.hash} (${tfmt(r.to.ts)})` : `${name}: current code`;
+  const text = r.diff ?? r.source ?? "(no script)";
+  $("#dlgBody").innerHTML = text.split("\n").map(l => {
+    const cls = r.diff ? (l.startsWith("@@") || l.startsWith("+++") || l.startsWith("---") ? "hunk" : l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : "") : "";
+    return `<div class="${cls}">${esc(l) || " "}</div>`;
+  }).join("");
+  $("#dlg").showModal();
+}
+
+/* ── events ──────────────────────────────────────────────── */
+const evHtml = (e, key) => `<details class="ev" data-key="${key}-${e.id}">
+      <summary><span class="t">${tfmt(e.ts)}</span><span class="dot ${e.severity}" title="${e.severity}"></span>
+      <span class="ti">${esc(e.title.replace(/https?:\/\//g, ""))}${e.repeats > 1 ? `<span class="x" title="Recorded ${e.repeats} times; the latest is shown">×${e.repeats}</span>` : ""}<span class="cat">${esc(e.category)}</span>${isFork(e) ? `<button class="btn fbtn" data-fork="${e.id}" title="Full comparison of the two versions of the chain">Details</button>` : ""}</span></summary>
+      ${e.body ? `<div class="bd">${safeHtml(e.body)}</div>` : ""}</details>`;
+async function loadEvents() {
+  const q = new URLSearchParams({limit: 150, group: 1, severity: $("#sev").value, category: $("#cat").value});
+  const evs = await getJSON("api/events?" + q);
+  render($("#events"), evs.length ? evs.map(e => evHtml(e, "ev")).join("") : `<div class="muted" style="padding:8px 2px">No events.</div>`);
+}
+$("#sev").onchange = loadEvents; $("#cat").onchange = loadEvents;
+$("#expandAll").onclick = () => {
+  const all = [...document.querySelectorAll("#events details.ev")], open = !all.every(d => d.open);
+  all.forEach(d => { d.open = open; openState.set(d.dataset.key, open); });
+  $("#expandAll").textContent = open ? "Collapse all" : "Expand all";
+};
+
+/* ── explain ─────────────────────────────────────────────── */
+function renderRefs(text) {
+  return esc(text).replace(/\[\[a:([^\]]+)\]\]/g, (m, a) => `${link(a)}<a class="drill" data-q="${a}" title="Explain this address"> ⓘ</a>`)
+    .replace(/\[\[t:([^\]]+)\]\]/g, (m, t) => `<a href="${explorers.waves}/tx/${t}" target="_blank" rel="noopener" title="${t}">${short(t)}</a><a class="drill" data-q="${t}" title="Explain this transaction"> ⓘ</a>`)
+    .replace(/\[\[s:([^\]]+)\]\]/g, (m, t) => `<a class="drill mono" data-q="${t}" title="Explain this token">${short(t)}</a>`);
+}
+async function explain(q) {
+  q = (q || "").trim(); if (!q) return;
+  $("#xq").value = q;
+  const box = $("#explain");
+  box.innerHTML = `<div class="pb muted">Looking up ${esc(q)}…</div>`;
+  window.scrollTo({top: 0, behavior: "smooth"});
+  let r;
+  try { r = await getJSON("api/explain?q=" + encodeURIComponent(q)); }
+  catch (e) { box.innerHTML = `<div class="pb muted">Lookup failed: ${esc(e)}</div>`; return; }
+  LABELS = {...LABELS, ...(r.labels || {})};
+  const sec = (r.sections || []).map(x => {
+    let body = "";
+    if (x.rows) body = `<div class="rows">${x.rows.map(([k, v]) => `<span>${esc(k)}</span><span>${renderRefs(v)}</span>`).join("")}</div>`;
+    if (x.lines) body = `<div class="lines">${x.lines.map(renderRefs).join("\n")}</div>`;
+    if (x.table) body = `<div class="scroll" style="max-height:320px"><table><thead><tr>${x.table.cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${
+      x.table.rows.map(row => `<tr>${row.map(c => `<td>${renderRefs(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    return `<h4>${esc(x.title)}</h4>${body}`;
+  }).join("");
+  box.innerHTML = `<div class="ph"><h2>${esc(r.title || "Result")}</h2><span class="tag">${esc(r.kind)}</span>
+      ${r.kind === "address" && r.watchable ? `<button class="btn" data-watch="${esc(r.query)}">Watch</button>` : ""}
+      ${r.kind === "address" ? `<button class="btn" data-map="${esc(r.query)}" title="Show who this address deals with">🗺 Map</button>` : ""}
+      <span class="tools"><button class="ib" type="button" id="xclose" title="Close">✕</button></span></div>
+    <div class="pb"><div class="summary">${(r.summary || []).map(p => `<p>${renderRefs(p)}</p>`).join("")}</div>${sec}</div>`;
+}
+$("#xform").addEventListener("submit", e => { e.preventDefault(); explain($("#xq").value); });
+document.addEventListener("click", async e => {
+  const d = e.target.closest("a.drill");
+  if (d) { e.preventDefault(); explain(d.dataset.q); return; }
+  if (e.target.closest("#xclose")) { $("#explain").innerHTML = ""; return; }
+  const w = e.target.closest("[data-watch]");
+  if (w) {
+    w.disabled = true;
+    const r = await api("api/watch", {method: "POST", body: JSON.stringify({addresses: w.dataset.watch, name: w.dataset.name || ""})});
+    w.textContent = r.ok ? "Watching ✓" : "Failed";
+    loadContracts(); loadXtn();
+  }
+});
+
+/* ── fork / rollback reports ─────────────────────────────── */
+const isFork = e => /fork \/ rollback/i.test(e.title || "");
+const VERDICT = {
+  microblock: ["good", "Not a fork", "The block was read before it was finished."],
+  likely_microblock: ["good", "Probably not a fork", "Only one block differed; older event with limited details."],
+  fork: ["critical", "Real rollback", "The chain switched to a different branch."],
+  resolved: ["unknown", "Nothing to compare", "The chain and the stored block agree."],
+  unknown: ["warning", "Couldn't check", ""],
+};
+async function showFork(id) {
+  const body = $("#dlgBody");
+  body.className = "fork";
+  $("#dlgTitle").textContent = "Fork / rollback check";
+  body.innerHTML = `<p class="muted">Comparing the stored blocks with the chain…</p>`;
+  $("#dlg").showModal();
+  const r = await fetch(`api/fork/${id}`);
+  let f; try { f = await r.json(); } catch { f = {}; }
+  if (!r.ok) { body.innerHTML = `<p>${esc(f.detail || "Couldn't load the report (" + r.status + ").")}</p>`; return; }
+  const [cls, title, sub] = VERDICT[f.verdict] || VERDICT.unknown;
+  const ex = f.explorer || explorers.waves;
+  const gen = sd => !sd?.generator ? '<span class="muted">not recorded</span>'
+    : `${link(sd.generator, sd.generator_name || short(sd.generator))} <a data-map="${sd.generator}" title="Map this node">🗺</a>`;
+  const txl = id => `<a href="${ex}/tx/${id}" target="_blank" rel="noopener" class="mono">${short(id)}</a> <a class="drill" data-q="${id}" title="Explain">ⓘ</a>`;
+  const t = ts => ts ? new Date(ts * 1000).toLocaleString() : '<span class="muted">—</span>';
+  const blocks = (f.blocks || []).map(p => {
+    const a = p.stored, b = p.canonical, d = (x, y) => x != null && y != null && x !== y ? ' class="diffv"' : "";
+    return `<h4>Block ${fmtN(p.height)} <a class="drill" data-q="${p.height}" title="Explain this block as it is now">ⓘ</a></h4>
+      <table class="cmp"><thead><tr><th></th><th>Version the monitor had read</th><th>Version on the chain now</th></tr></thead><tbody>
+      <tr><td>Block id</td><td class="mono small">${esc(a.id || "—")}</td><td class="mono small">${esc(b.id)}</td></tr>
+      <tr><td>Made by</td><td${d(a.generator, b.generator)}>${gen(a)}</td><td${d(a.generator, b.generator)}>${gen(b)}</td></tr>
+      <tr><td>Block time</td><td>${t(a.ts)}</td><td>${t(b.ts)}</td></tr>
+      <tr><td>Transactions</td><td${d(a.tx_count, b.tx_count)}>${a.tx_count ?? '<span class="muted">not recorded</span>'}</td><td${d(a.tx_count, b.tx_count)}>${b.tx_count}</td></tr>
+      ${(p.only_stored || []).length ? `<tr><td>Only in ours</td><td colspan="2">${p.only_stored.map(txl).join("<br>")}</td></tr>` : ""}
+      ${(p.only_canonical || []).length ? `<tr><td>Added since</td><td colspan="2">${p.only_canonical.map(txl).join(" · ")}</td></tr>` : ""}
+      </tbody></table>`;
+  }).join("");
+  const moved = (f.moved_txs || []).length ? `<h4>Transactions from the dropped version</h4><table><thead><tr><th>Transaction</th><th>Was in block</th><th>Now</th></tr></thead><tbody>${
+    f.moved_txs.map(m => `<tr><td>${txl(m.id)}</td><td class="num">${fmtN(m.from_height)}</td><td class="${m.now_height ? "" : "down"}">${esc(m.status)}</td></tr>`).join("")}</tbody></table>` : "";
+  body.innerHTML = `<div class="verdict">${badge(cls, title)}<b>${esc(sub)}</b></div>
+    <p>${esc(f.summary || "")}</p>
+    <div class="kv">
+      <div><span>Height</span><b class="num">${fmtN(f.height)}</b></div>
+      <div><span>Detected</span><b>${f.detected ? tfmt(f.detected) : "—"}</b>${f.rechecked ? `<small>re-checked ${ago(Date.now() / 1000 - f.rechecked)}</small>` : ""}</div>
+      <div><span>Blocks replaced</span><b class="num">${f.depth ?? "—"}</b></div>
+      <div><span>${f.rechecked ? "Re-checked using node" : "Node it was read from"}</span><b class="small">${esc((f.node || "—").replace(/^https?:\/\//, ""))}</b></div>
+    </div>
+    ${f.trigger ? `<p class="muted small">Noticed when block ${fmtN(f.trigger.height)} (${short(f.trigger.id)}) pointed to a different parent than the one stored.</p>` : ""}
+    ${blocks}${moved}
+    ${!f.tx_ids_known && (f.blocks || []).length ? `<p class="muted small">This report is from before the monitor kept transaction lists, so it can't say which transactions moved.</p>` : ""}
+    <div class="why"><b>How to read this.</b> On Waves the newest block keeps growing for about a minute as its
+      generator adds transactions (microblocks), and every addition gives it a new id. Reading it during that time and
+      then seeing the finished version looks like a fork but isn't: same generator, same parent, the same transactions
+      plus more. A real rollback replaces blocks with ones from another node or drops transactions. Waves can roll back
+      at most 100 blocks; anything deeper than a couple of blocks is unusual and worth asking node operators about.</div>`;
+}
+document.addEventListener("click", e => {
+  const f = e.target.closest("[data-fork]"); if (!f) return;
+  e.preventDefault(); e.stopPropagation(); showFork(f.dataset.fork);
+}, true);
+$("#dlg").addEventListener("close", () => { $("#dlgBody").className = "diff mono"; });
+
+/* ── wallet map ──────────────────────────────────────────── */
+let MAP = null, CRUMBS = [];
+const KIND_LABEL = {dapp: "dApp", node: "Node", wallet: "Wallet"};
+const KIND_COLOR = {dapp: "var(--series)", node: "#9b6bff", wallet: "var(--muted)"};
+const DIR_COLOR = {in: "var(--good)", out: "var(--critical)", both: "var(--warning)", none: "var(--border)"};
+const nm = n => n.name || short(n.address);
+
+async function mapTo(q, push = true) {
+  q = (q || "").trim(); if (!q) return;
+  const panel = document.querySelector('.panel[data-id="map"]');
+  goPanel("map");
+  $("#mapQ").value = q;
+  $("#mapBody").className = "muted small";
+  $("#mapBody").textContent = `Reading the latest transactions of ${q}…`;
+  render($("#mMeta"), "");
+  const r = await fetch(`api/map?q=${encodeURIComponent(q)}&limit=${$("#mapLimit").value}`);
+  let m; try { m = await r.json(); } catch { m = {}; }
+  if (!r.ok) { $("#mapBody").textContent = "Couldn't map that: " + (m.detail?.[0]?.msg || m.detail || r.status); return; }
+  MAP = m;
+  const c = m.center;
+  if (push) {
+    const i = CRUMBS.findIndex(x => x.address === c.address);
+    CRUMBS = i >= 0 ? CRUMBS.slice(0, i + 1) : [...CRUMBS, {address: c.address, name: nm(c)}];
+  }
+  drawMap();
+}
+
+function drawMap() {
+  const m = MAP, c = m.center, nodes = m.nodes;
+  render($("#mapCrumbs"), CRUMBS.length > 1 ? CRUMBS.map((x, i) => i === CRUMBS.length - 1 ? `<b>${esc(x.name)}</b>`
+      : `<a data-map="${x.address}" title="${x.address}">${esc(x.name)}</a><span class="sep">›</span>`).join("") : "");
+  render($("#mMeta"), `${m.scanned} txs read${m.span_hours != null ? ` · last ${m.span_hours < 48 ? Math.round(m.span_hours) + " h" : Math.round(m.span_hours / 24) + " d"}` : ""} · ${m.counterparties} counterparties${m.counterparties > nodes.length ? `, top ${nodes.length} shown` : ""}`);
+
+  // radial layout: busiest counterparties on the inner ring
+  const W = 560, H = 470, cx = W / 2, cy = H / 2;
+  const inner = nodes.slice(0, 12), outer = nodes.slice(12);
+  const place = (list, R, off) => list.map((n, i) => {
+    const a = off + (i / Math.max(list.length, 1)) * Math.PI * 2 - Math.PI / 2;
+    return {n, x: cx + R * Math.cos(a), y: cy + R * Math.sin(a), a};
+  });
+  const pts = [...place(inner, outer.length ? 120 : 165, 0), ...place(outer, 205, Math.PI / Math.max(outer.length, 1))];
+  const maxN = Math.max(1, ...nodes.map(n => n.n));
+  const edges = pts.map(p => `<line x1="${cx}" y1="${cy}" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}"
+      stroke="${DIR_COLOR[p.n.direction]}" stroke-opacity=".7" stroke-width="${(1 + 4 * Math.log2(1 + p.n.n) / Math.log2(1 + maxN)).toFixed(1)}"/>`).join("");
+  const dots = pts.map(p => {
+    const r = 5 + 7 * Math.sqrt(p.n.n / maxN), right = Math.cos(p.a) >= 0;
+    const label = nm(p.n).length > 18 ? nm(p.n).slice(0, 17) + "…" : nm(p.n);
+    return `<g class="nd" data-map="${p.n.address}" data-addr="${p.n.address}"><title>${esc(nm(p.n))} (${KIND_LABEL[p.n.kind]})
+${p.n.n} transactions · click to map it${p.n.desc ? "\n" + esc(p.n.desc) : ""}</title>
+      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r.toFixed(1)}" fill="${KIND_COLOR[p.n.kind]}" stroke="var(--surface)" stroke-width="1.5"/>
+      <text x="${(p.x + (right ? r + 4 : -r - 4)).toFixed(1)}" y="${(p.y + 3.5).toFixed(1)}" text-anchor="${right ? "start" : "end"}" class="${p.n.name ? "named" : ""}">${esc(label)}</text></g>`;
+  }).join("");
+  const ctr = `<g class="ctr"><circle cx="${cx}" cy="${cy}" r="18" fill="${KIND_COLOR[c.kind]}" stroke="var(--ink)" stroke-width="2"/>
+      <text x="${cx}" y="${cy + 34}" text-anchor="middle">${esc(nm(c).length > 30 ? nm(c).slice(0, 29) + "…" : nm(c))}</text></g>`;
+  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Map of ${esc(nm(c))}'s counterparties">${edges}${dots}${ctr}</svg>
+    <div class="maplegend"><span><i style="background:${KIND_COLOR.dapp}"></i>dApp</span><span><i style="background:${KIND_COLOR.node}"></i>Node</span>
+      <span><i style="background:${KIND_COLOR.wallet}"></i>Wallet</span><span><b style="background:${DIR_COLOR.in}"></b>sends to it</span>
+      <span><b style="background:${DIR_COLOR.out}"></b>receives from it</span><span><b style="background:${DIR_COLOR.both}"></b>both</span>
+      <span>thicker = more transactions</span></div>`;
+
+  const hrs = h => h == null ? "—" : h < 1 ? "<1 h ago" : h < 48 ? Math.round(h) + " h ago" : Math.round(h / 24) + " d ago";
+  const head = `<div class="mcenter"><div class="t"><b>${esc(nm(c))}</b><span class="chip k-${c.kind}">${KIND_LABEL[c.kind]}</span>
+      ${c.source ? `<span class="muted small">name from ${esc(c.source)}</span>` : ""}
+      <span class="muted small">${c.balance ? esc(c.balance) : ""}</span>
+      <span style="margin-left:auto;white-space:nowrap"><a href="${explorers.waves}/${c.address}" target="_blank" rel="noopener">explorer</a>
+      · <a class="drill" data-q="${c.address}">ⓘ explain</a></span></div>
+      <div class="mono small muted">${c.address}</div>${c.desc ? `<div class="small" style="margin-top:4px">${esc(c.desc)}</div>` : ""}</div>`;
+  const rows = nodes.map(n => `<tr data-addr="${n.address}"><td><a data-map="${n.address}" title="Map ${esc(n.address)}" style="cursor:pointer">${esc(nm(n))}</a>
+      ${n.name ? `<span class="mono small muted"> ${short(n.address)}</span>` : ""}
+      <span class="chip k-${n.kind}">${KIND_LABEL[n.kind]}</span>${n.desc ? `<span class="d">${esc(n.desc)}</span>` : ""}</td>
+    <td class="num">${n.n}</td>
+    <td class="small">${Object.entries(n.kinds).map(([k, v]) => `${esc(k)} ${v}`).join(" · ")}</td>
+    <td class="small up">${n.received.map(esc).join("<br>")}</td><td class="small down">${n.sent.map(esc).join("<br>")}</td>
+    <td class="small muted">${hrs(n.last_hours)}</td>
+    <td style="white-space:nowrap"><a class="drill" data-q="${n.address}" title="Explain">ⓘ</a>
+      <a href="${explorers.waves}/${n.address}" target="_blank" rel="noopener" title="Open in explorer">↗</a></td></tr>`).join("");
+  $("#mapBody").className = "";
+  $("#mapBody").innerHTML = `${head}<div class="mapgrid"><div class="mapsvg">${svg}</div>
+    <div class="scroll mlist" style="max-height:520px"><table><thead><tr><th>Counterparty</th><th class="num">Txs</th><th>What</th>
+      <th>It got from them</th><th>It sent them</th><th>Last</th><th></th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="7" class="muted">No counterparties in these transactions.</td></tr>`}</tbody></table></div></div>`;
+}
+$("#mapForm").addEventListener("submit", e => { e.preventDefault(); CRUMBS = []; mapTo($("#mapQ").value); });
+$("#mapLimit").onchange = () => { if (MAP) mapTo(MAP.center.address, false); };
+document.addEventListener("click", e => {
+  const m = e.target.closest("[data-map]"); if (!m) return;
+  e.preventDefault(); mapTo(m.dataset.map);
+});
+// hovering a dot highlights its row and the other way round
+document.addEventListener("mouseover", e => {
+  const a = e.target.closest("#mapBody [data-addr]")?.dataset.addr;
+  document.querySelectorAll("#mapBody tr.hl").forEach(r => r.classList.remove("hl"));
+  if (a) document.querySelector(`#mapBody tr[data-addr="${a}"]`)?.classList.add("hl");
+});
+
+/* ── refresh loop ────────────────────────────────────────── */
+async function refresh() {
+  if (stopped) return;
+  try { await loadStatus(); await loadSites(); await Promise.all([loadOverview(), loadLatest(), loadProjects(), loadMarkets(), loadXtn(), loadProtocol(), loadDefi(), loadUnit0(), loadExchanges(), loadContracts(), loadEvents()]); }
+  catch (e) { $("#updated").className = "sub live bad"; $("#updated").innerHTML = badge("critical", "Not running") + " can't reach the monitor"; }
+}
+refresh(); setInterval(refresh, 15000);
+</script>
+</body>
+</html>
