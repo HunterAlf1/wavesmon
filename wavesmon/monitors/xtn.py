@@ -6,6 +6,7 @@ import logging
 import time
 
 from ..alerts import esc, link
+from ..explorer import address_url, tx_url
 from ..explain import Flows, Explainer
 from ..known import KNOWN
 
@@ -158,7 +159,7 @@ class XtnMonitor:
         self.alert.condition(
             "xtn:leak", leaking, "warning", "xtn", "XTN buyback spends WAVES but no XTN reaches Neutrino",
             f"{agg[0]} buybacks spent {agg[1] / 1e8:,.0f} WAVES in 24h, yet no XTN was burned or sent to "
-            f"{link(f'{self.wx}/{NEUTRINO_MAIN}', 'the Neutrino main contract')}.",
+            f"{link(address_url(self.wx, NEUTRINO_MAIN), 'the Neutrino main contract')}.",
             resolved_title="XTN buyback delivers XTN to Neutrino again")
         bal_day = self.db.value_ago("xtn_buyback_balance", 86400)
         st["balance_change_24h"] = (bal / 1e8 - bal_day) if bal_day is not None else None
@@ -179,7 +180,7 @@ class XtnMonitor:
         self.alert.condition(
             "xtn:idle", st["state"] == "idle" and st.get("ops_seeded_at", now) < now - idle_h * 3600,
             "warning", "xtn", "XTN buyback looks stalled",
-            f"No buyback swap from {link(f'{self.wx}/{self.bb}', 'the buyback contract')} "
+            f"No buyback swap from {link(address_url(self.wx, self.bb), 'the buyback contract')} "
             f"in over {idle_h}h. Wallet holds {bal / 1e8:,.2f} WAVES.",
             resolved_title="XTN buyback active again")
         st.setdefault("ops_seeded_at", now)
@@ -419,10 +420,10 @@ class XtnMonitor:
             amt = await self.assets.fmt(self.asset, burned or delivered)
             self.db.add_event("info", "xtn", f"XTN buyback: {amt} {'burned' if burned else 'sent to Neutrino'}",
                               f"{await self.assets.fmt('WAVES', -waves_d)} spent · "
-                              f"{link(f'{self.wx}/tx/{tx['id']}', 'transaction')}", tx["id"])
+                              f"{link(tx_url(self.wx, tx['id']), 'transaction')}", tx["id"])
         elif alert and not ok:
             self.alert.emit("warning", "xtn", "XTN buyback call failed",
-                            f"{link(f'{self.wx}/tx/{tx['id']}', 'Failed transaction')} by "
+                            f"{link(tx_url(self.wx, tx['id']), 'Failed transaction')} by "
                             f"{esc(tx.get('sender', '?')[:10])}…", key=f"xtn:fail:{tx['id']}")
 
     async def backfill_delivered(self, limit: int = 15):

@@ -80,7 +80,7 @@ class CatchUp(unittest.IsolatedAsyncioTestCase):
             health = {}
             tracked_assets, watched_addresses = [], {}
             raw = {}
-            endpoints = {"waves_explorer": "https://w8.io"}
+            endpoints = {"waves_explorer": "https://wavesexplorer.com"}
 
         class Waves:
             async def height(self):
@@ -112,7 +112,7 @@ class BuybackTime(unittest.IsolatedAsyncioTestCase):
 
         class XCfg:
             raw = {"xtn": {}}
-            endpoints = {"waves_explorer": "https://w8.io"}
+            endpoints = {"waves_explorer": "https://wavesexplorer.com"}
 
         block_ms = 1_800_000_000_000
 
@@ -135,7 +135,7 @@ class XtnSupply(unittest.IsolatedAsyncioTestCase):
 
         class XCfg:
             raw = {"xtn": {}}
-            endpoints = {"waves_explorer": "https://w8.io"}
+            endpoints = {"waves_explorer": "https://wavesexplorer.com"}
 
         U = 10**6
         total = 289_000_000
@@ -282,7 +282,7 @@ class Known(unittest.TestCase):
 
         class WCfg:
             raw, watch, watched_addresses, dashboard = {}, [], {}, {}
-            endpoints = {"waves_explorer": "https://w8.io", "unit0_explorer": "https://x"}
+            endpoints = {"waves_explorer": "https://wavesexplorer.com", "unit0_explorer": "https://x"}
 
         self.db = tmp_db()
         self.db.set("protocols_status", [

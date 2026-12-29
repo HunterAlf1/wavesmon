@@ -52,6 +52,16 @@ MIGRATIONS: list[str] = [
     # 3: what was found when a block didn't follow the stored one (fork / rollback reports)
     "CREATE TABLE IF NOT EXISTS forks (id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, height INTEGER, "
     "verdict TEXT, report TEXT);",
+    # 4: w8.io shut down: stop checking it, and point the links in recorded events at wavesexplorer.com
+    """DELETE FROM metrics WHERE name IN (SELECT 'site_ms:' || id FROM resources WHERE url='https://w8.io/'
+           UNION SELECT 'site_up:' || id FROM resources WHERE url='https://w8.io/');
+       DELETE FROM resources WHERE url='https://w8.io/';
+       UPDATE events SET body = replace(replace(replace(replace(body,
+           'https://w8.io/tx/', 'https://wavesexplorer.com/tx/'),
+           'https://w8.io/block/', 'https://wavesexplorer.com/blocks/'),
+           'https://w8.io/alias:W:', 'https://wavesexplorer.com/aliases/'),
+           'https://w8.io/3P', 'https://wavesexplorer.com/address/3P')
+       WHERE body LIKE '%https://w8.io/%';""",
 ]
 
 

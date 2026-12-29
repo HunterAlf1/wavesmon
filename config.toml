@@ -10,7 +10,7 @@ waves_nodes     = ["https://nodes.wavesnodes.com", "https://nodes.wavesplatform.
                    "https://nodes.waves.exchange"]
 # (The protocol panel also checks that these nodes agree on the same block ids: a mismatch = fork.)
 unit0_rpc       = "https://rpc.unit0.dev"          # Unit Zero mainnet JSON-RPC (chain id 88811)
-waves_explorer  = "https://w8.io"
+waves_explorer  = "https://wavesexplorer.com"     # links open here
 unit0_explorer  = "https://explorer.unit0.dev"
 
 [storage]
@@ -178,12 +178,6 @@ group = "Unit Zero"
 name = "Unit Zero RPC"
 url = "https://rpc.unit0.dev"
 kind = "evm-rpc"
-
-[[resources]]
-group = "Explorers & data"
-name = "w8.io"
-url = "https://w8.io/"
-ok_codes = [200, 403]     # w8.io blocks automated page loads (403); an answer still means it's up
 
 [[resources]]
 group = "Explorers & data"

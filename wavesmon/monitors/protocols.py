@@ -12,6 +12,7 @@ import logging
 import time
 
 from ..alerts import esc, link
+from ..explorer import address_url
 
 log = logging.getLogger("protocols")
 BUCKET = 600   # must match the scanner's activity buckets
@@ -102,7 +103,7 @@ class ProtocolMonitor:
             detail = "no transactions at all"
         self.alert.condition(
             key, idle, "warning", "protocols", f"{p['name']}: no one has used it for a while",
-            f"{link(f'{self.wx}/{addr}', short(addr))}: {esc(detail)}. Users may be unable to use it, "
+            f"{link(address_url(self.wx, addr), short(addr))}: {esc(detail)}. Users may be unable to use it, "
             "or it may simply be quiet — check the site.",
             resolved_title=f"{p['name']}: in use again")
         return {"state": "problem" if idle else "ok", "detail": detail, "age_hours": age}
@@ -120,7 +121,7 @@ class ProtocolMonitor:
                   else f"no calls in the last {self.fail_window} min")
         self.alert.condition(
             key, bad, "warning", "protocols", f"{p['name']}: most calls are failing",
-            f"{link(f'{self.wx}/{addr}', short(addr))}: {esc(detail)} ({pct:.0f} %).",
+            f"{link(address_url(self.wx, addr), short(addr))}: {esc(detail)} ({pct:.0f} %).",
             resolved_title=f"{p['name']}: calls succeeding again")
         return {"state": "problem" if bad else "ok", "detail": detail, "failed": failed, "total": total}
 
@@ -137,7 +138,7 @@ class ProtocolMonitor:
             back = value == normal
             self.alert.emit("info" if back else "warning", "protocols",
                             f"{p['name']}: {label} {'back to normal' if back else 'changed'}",
-                            f"{link(f'{self.wx}/{addr}', short(addr))}: <code>{esc(k)}</code> "
+                            f"{link(address_url(self.wx, addr), short(addr))}: <code>{esc(k)}</code> "
                             f"{esc(seen[sk])} → {esc(value)}", key=f"flag:{sk}:{value}", ref=addr)
         seen[sk] = value
         self.db.set("proto_flags", seen)

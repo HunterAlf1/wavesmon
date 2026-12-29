@@ -12,6 +12,7 @@ from collections import Counter
 import httpx
 
 from ..alerts import esc, link
+from ..explorer import address_url, tx_url
 from ..clients import JsonApi, WavesNode
 from ..known import KNOWN, label
 
@@ -236,7 +237,7 @@ class ProtocolMonitor:
                 "name": await self.name_of(r["generator"])} for r in rows[:10]]
         lim = self.p.get("generator_share_alert_pct", 40)
         lead = top[0]
-        lead_link = link(f"{self.wx}/{lead['addr']}", lead["name"] or lead["addr"])
+        lead_link = link(address_url(self.wx, lead['addr']), lead["name"] or lead["addr"])
         self.alert.condition(
             "gen:concentration", lead["share"] >= lim, "warning", "protocol",
             f"One generator made {lead['share']:.0f}% of Waves blocks in 24 h",
@@ -252,7 +253,7 @@ class ProtocolMonitor:
                 seen = self.db.conn.execute("SELECT 1 FROM blocks WHERE generator=? AND ts<? LIMIT 1",
                                             (g["addr"], since)).fetchone()
                 if not seen:
-                    g_link = link(f"{self.wx}/{g['addr']}", g["addr"])
+                    g_link = link(address_url(self.wx, g['addr']), g["addr"])
                     self.alert.emit("warning", "protocol", f"New large generator: {g['share']:.0f}% of blocks",
                                     f"{g_link} produced {g['blocks']} blocks in 24 h "
                                     "and none before that. Someone just started generating with a big balance.",
@@ -432,9 +433,9 @@ class ProtocolMonitor:
                     if not first:
                         name = await self.name_of(addr)
                         self.alert.emit("warning", "protocol", "Waves DAO treasury pays a new address",
-                                        f"{link(f'{self.wx}/{addr}', name or addr)} received "
+                                        f"{link(address_url(self.wx, addr), name or addr)} received "
                                         f"{amount / 1e8:,.4f} {'WAVES' if asset is None else 'of ' + esc(asset[:10]) + '…'} "
-                                        f"from the DAO treasury ({link(f'{self.wx}/tx/{tx['id']}', 'transaction')}). "
+                                        f"from the DAO treasury ({link(tx_url(self.wx, tx['id']), 'transaction')}). "
                                         "Until now its money only went to the usual addresses.",
                                         key=f"dao:newdest:{addr}")
         del seen[:-1000]
