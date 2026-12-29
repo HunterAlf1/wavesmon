@@ -420,8 +420,8 @@ const api = (url, opts = {}) => fetch(url, {...opts, headers: {"Content-Type": "
 const getJSON = async url => (await fetch(url)).json();
 let explorers = {waves: "https://wavesexplorer.com", unit0: "https://explorer.unit0.dev"};
 const wx = {   // Waves explorer pages (same paths as wavesmon/explorer.py)
-  address: (a, base = explorers.waves) => `${base}/addresses/${a}`,
-  tx: (id, base = explorers.waves) => `${base}/transactions/${id}`,
+  address: (a, base = explorers.waves) => String(a).startsWith("alias:") ? `${base}/aliases/${a.split(":").pop()}` : `${base}/address/${a}`,
+  tx: (id, base = explorers.waves) => `${base}/tx/${id}`,
 };
 let LABELS = {};
 const store = {

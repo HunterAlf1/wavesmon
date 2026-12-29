@@ -56,10 +56,11 @@ MIGRATIONS: list[str] = [
     """DELETE FROM metrics WHERE name IN (SELECT 'site_ms:' || id FROM resources WHERE url='https://w8.io/'
            UNION SELECT 'site_up:' || id FROM resources WHERE url='https://w8.io/');
        DELETE FROM resources WHERE url='https://w8.io/';
-       UPDATE events SET body = replace(replace(replace(body,
-           'https://w8.io/tx/', 'https://wavesexplorer.com/transactions/'),
+       UPDATE events SET body = replace(replace(replace(replace(body,
+           'https://w8.io/tx/', 'https://wavesexplorer.com/tx/'),
            'https://w8.io/block/', 'https://wavesexplorer.com/blocks/'),
-           'https://w8.io/3P', 'https://wavesexplorer.com/addresses/3P')
+           'https://w8.io/alias:W:', 'https://wavesexplorer.com/aliases/'),
+           'https://w8.io/3P', 'https://wavesexplorer.com/address/3P')
        WHERE body LIKE '%https://w8.io/%';""",
 ]
 

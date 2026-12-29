@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from wavesmon.alerts import Alerter                      # noqa: E402
 from wavesmon.clients import ApiError, WavesNode         # noqa: E402
 from wavesmon.db import DB, MIGRATIONS                   # noqa: E402
+from wavesmon.explorer import address_url                # noqa: E402
 from wavesmon.monitors.health import HealthMonitor, parse_block_delay  # noqa: E402
 
 A, B = "http://node-a", "http://node-b"
@@ -193,14 +194,17 @@ class Migrations(unittest.TestCase):
         db.add_resource("w8.io", "https://w8.io/", ok_codes=[200, 403])
         db.add_resource("Other", "https://example.com/")
         db.add_event("info", "waves", "t", '<a href="https://w8.io/tx/Ab1">x</a> <a href="https://w8.io/block/42">b</a> '
-                                           '<a href="https://w8.io/3PAbc">a</a>')
+                                           '<a href="https://w8.io/3PAbc">a</a> <a href="https://w8.io/alias:W:bob">n</a>')
         db.conn.execute("PRAGMA user_version = 3")
         db = DB(path)
         self.assertEqual([r["name"] for r in db.resources()], ["Other"])
         self.assertEqual(db.events()[0]["body"],
-                         '<a href="https://wavesexplorer.com/transactions/Ab1">x</a> '
+                         '<a href="https://wavesexplorer.com/tx/Ab1">x</a> '
                          '<a href="https://wavesexplorer.com/blocks/42">b</a> '
-                         '<a href="https://wavesexplorer.com/addresses/3PAbc">a</a>')
+                         '<a href="https://wavesexplorer.com/address/3PAbc">a</a> '
+                         '<a href="https://wavesexplorer.com/aliases/bob">n</a>')
+        self.assertEqual(address_url("https://e", "alias:W:bob"), "https://e/aliases/bob")
+        self.assertEqual(address_url("https://e", "3PAbc"), "https://e/address/3PAbc")
 
 
 class Sites(unittest.TestCase):

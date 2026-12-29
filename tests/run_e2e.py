@@ -176,7 +176,7 @@ name = "Failing DEX"
         ex_alias = get(f"{D}/api/explain?q=" + q("alias:W:xtnbuyback"))
         ex_asset = get(f"{D}/api/explain?q=DG2xFkPdDwKUoBkzGAhQtLpSGzfXLiCYPEzeKH2Ad24p")
         ex_block = get(f"{D}/api/explain?q=5001")
-        ex_link = get(f"{D}/api/explain?q=" + q("https://wavesexplorer.com/addresses/3PFjHWuH6WXNJbwnfLHqNFBpwBS5dkYjTfv"))
+        ex_link = get(f"{D}/api/explain?q=" + q("https://wavesexplorer.com/address/3PFjHWuH6WXNJbwnfLHqNFBpwBS5dkYjTfv"))
         ex_junk = get(f"{D}/api/explain?q=" + q("hello world!!"))
         new1, new2 = "3PNewWatchAaaXXXXXXXXXXXXXXXXXXXXXX", "3PNewWatchBbbXXXXXXXXXXXXXXXXXXXXXX"
         bad = "3PNewWatchXXXXXXXXXXXXXXXXXXXXXXBad"
@@ -321,7 +321,7 @@ name = "Failing DEX"
         ("delete works", del_code == 200 and len(after_del) == N_WATCH + 1 and new2 not in [c["address"] for c in after_del]),
         ("delete missing → 404", del_missing == 404),
         ("events link to wavesexplorer.com",
-         any("https://wavesexplorer.com/transactions/" in (e["body"] or "") for e in events) and
+         any("https://wavesexplorer.com/tx/" in (e["body"] or "") for e in events) and
          not any("w8.io" in (e["body"] or "") for e in events)),
         ("removed rules stay silent", not removed),
         ("paused project = partly paused, still used", projects["Healthy Lend"]["state"] == "restricted"
