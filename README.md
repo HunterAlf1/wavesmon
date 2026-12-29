@@ -81,13 +81,13 @@ they agree, and checks where any missing transaction ended up. If it was just th
 while it was still growing (microblocks), that's recorded but not alerted. A real rollback is alerted
 with its depth. *Details* on the event opens the full report.
 
-Everything it finds lands in the dashboard's **event feed** (links open in [w8.io](https://w8.io)).
+Everything it finds lands in the dashboard's **event feed** (links open in [wavesexplorer.com](https://wavesexplorer.com)).
 A problem that lasts (a stalled chain, a closed exchange…) is recorded once when it starts, stays under
 *Needs attention*, and gets a ✅ *resolved* event when it clears. Repeats of any other event are held
 back for 30 min.
 
 **Explain box** (top of the dashboard): paste a transaction ID, address, alias, asset ID, block
-height or a w8.io/wavesexplorer link and get a plain-language breakdown: what was called, every
+height or a wavesexplorer.com link and get a plain-language breakdown: what was called, every
 nested contract call, who gained or lost what, burns, data changes. For addresses it shows balances,
 tokens, leases, callable functions and recent activity. Click any ⓘ to drill into a linked address or transaction.
 
@@ -152,7 +152,8 @@ alerts wait until it's current, and anything it finds in old blocks says when it
   Timing and expiry thresholds are in `[sites]`. Domain expiry dates come from the public RDAP
   service at rdap.org (one lookup per domain per day); some domain endings don't publish one, and
   then the Domain column stays empty. Sites are fetched with an honest `wavesmon/1.0` identity, so
-  sites with bot protection (like w8.io) may answer 403, which is listed as an allowed answer for them.
+  sites with bot protection may answer 403. `ok_codes = [200, 403]` in `config.toml` accepts that, but then
+  the check only proves the protection answers: it can't see an outage of the site behind it.
 * **Projects on-chain**: `[[protocols]]` in `config.toml`, each with `[[protocols.checks]]` of type
   `activity` (address + `max_idle_hours`), `failures` (address) or `flag` (address + data `key` +
   the normal value `ok`; `default` is used when the key isn't set). `site` links a project to its

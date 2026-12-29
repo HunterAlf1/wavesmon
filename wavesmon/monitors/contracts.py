@@ -8,6 +8,7 @@ import logging
 import time
 
 from ..alerts import esc, link
+from ..explorer import address_url, tx_url
 
 log = logging.getLogger("contracts")
 
@@ -114,9 +115,9 @@ class ContractMonitor:
         removed = sum(1 for l in d.splitlines() if l.startswith("-") and not l.startswith("---"))
         preview = "\n".join(d.splitlines()[2:22])
         what = "removed" if not script else "changed"
-        body = (f"{link(f'{self.wx}/{addr}', name)}\n"
+        body = (f"{link(address_url(self.wx, addr), name)}\n"
                 f"Complexity {prev['complexity']} → {complexity} · +{added} / −{removed} lines\n"
-                + (f"{link(f'{self.wx}/tx/{txid}', 'SetScript transaction')}\n" if txid else "")
+                + (f"{link(tx_url(self.wx, txid), 'SetScript transaction')}\n" if txid else "")
                 + (f"<pre>{esc(preview)}</pre>" if preview else "")
                 + "\nFull diff on the dashboard.")
         self.alert.emit("critical", "contracts", f"Contract script {what}: {name}", body,
@@ -153,9 +154,9 @@ class ContractMonitor:
         for k in removed:
             lines.append(f"− {k} (was {fmt_val(prev[k][1])})")
         shown = "\n".join(lines[:15]) + (f"\n… and {len(lines) - 15} more" if len(lines) > 15 else "")
-        body = (f"{link(f'{self.wx}/{addr}', name)} — "
+        body = (f"{link(address_url(self.wx, addr), name)} — "
                 f"{len(changed)} changed, {len(added)} added, {len(removed)} removed\n"
-                + (f"{link(f'{self.wx}/tx/{txid}', 'Triggering transaction')}\n" if txid else "")
+                + (f"{link(tx_url(self.wx, txid), 'Triggering transaction')}\n" if txid else "")
                 + f"<pre>{esc(shown)}</pre>")
         self.alert.emit("warning", "contracts", f"Contract settings changed: {name}", body,
                         key=f"data:{addr}:{hashlib.sha256(shown.encode()).hexdigest()[:16]}", ref=addr)
@@ -177,6 +178,6 @@ class ContractMonitor:
                     "SELECT name FROM assets WHERE id=?", (a,)).fetchone() or [a[:8]])[0]
                 self.alert.emit("warning", "contracts",
                                 f"{name}: {label} balance {'+' if v > p else '−'}{abs(v - p) / p:.0%}",
-                                f"{link(f'{self.wx}/{addr}', name)} balance changed "
+                                f"{link(address_url(self.wx, addr), name)} balance changed "
                                 f"by ≥{pct}% since the last check.",
                                 key=f"bal:{addr}:{a}:{v}", ref=addr)

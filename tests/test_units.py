@@ -28,7 +28,7 @@ A, B = "http://node-a", "http://node-b"
 class FakeCfg:
     alerts = {"cooldown_minutes": 30}
     health = {"node_lag_blocks": 5, "node_fail_count": 2, "waves_stall_seconds": 300}
-    endpoints = {"waves_explorer": "https://w8.io"}
+    endpoints = {"waves_explorer": "https://wavesexplorer.com"}
 
 
 def tmp_db() -> DB:
@@ -186,6 +186,21 @@ class Migrations(unittest.TestCase):
         self.assertIsNone(db.get("arbitrage"))
         self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], len(MIGRATIONS))
         DB(path)  # reopening doesn't re-run anything
+
+    def test_w8_links_move_to_wavesexplorer(self):
+        path = str(Path(tempfile.mkdtemp()) / "old.db")
+        db = DB(path)
+        db.add_resource("w8.io", "https://w8.io/", ok_codes=[200, 403])
+        db.add_resource("Other", "https://example.com/")
+        db.add_event("info", "waves", "t", '<a href="https://w8.io/tx/Ab1">x</a> <a href="https://w8.io/block/42">b</a> '
+                                           '<a href="https://w8.io/3PAbc">a</a>')
+        db.conn.execute("PRAGMA user_version = 3")
+        db = DB(path)
+        self.assertEqual([r["name"] for r in db.resources()], ["Other"])
+        self.assertEqual(db.events()[0]["body"],
+                         '<a href="https://wavesexplorer.com/transactions/Ab1">x</a> '
+                         '<a href="https://wavesexplorer.com/blocks/42">b</a> '
+                         '<a href="https://wavesexplorer.com/addresses/3PAbc">a</a>')
 
 
 class Sites(unittest.TestCase):

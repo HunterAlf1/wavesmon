@@ -1,7 +1,7 @@
 """Turn a TX ID, address, asset ID, alias or block height into a plain-language explanation.
 
 Output is JSON for the dashboard. Text may contain references like [[a:3P…]] (address) and
-[[t:TXID]] (transaction) which the page renders as w8.io links with friendly names."""
+[[t:TXID]] (transaction) which the page renders as explorer links with friendly names."""
 from __future__ import annotations
 
 import base64

@@ -8,6 +8,7 @@ import time
 from urllib.parse import urlparse
 
 from ..alerts import esc, link
+from ..explorer import address_url
 
 log = logging.getLogger("health")
 
@@ -215,7 +216,7 @@ class HealthMonitor:
             self.db.metric("cc_lag_blocks", u0h - cc_height, now)
 
         explorer = self.cfg.endpoints["waves_explorer"]
-        addr_link = link(f"{explorer}/{self.cc}", "chain contract")
+        addr_link = link(address_url(explorer, self.cc), "chain contract")
 
         # Registration stalled while Unit Zero is alive?
         u0_alive = self.status.get("unit0", {}).get("ok", False)

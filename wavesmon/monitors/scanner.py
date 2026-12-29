@@ -8,6 +8,7 @@ import time
 from collections import Counter
 
 from ..alerts import esc, link
+from ..explorer import address_url, block_url, tx_url
 from ..forks import ForkInspector
 from .xtn import record_xtn_contract
 
@@ -69,10 +70,10 @@ class ChainScanner:
             self.s.get("warmup_hours", 6) * 3600
 
     def tx_link(self, txid, label=None):
-        return link(f"{self.wx}/tx/{txid}", label or (txid[:10] + "…"))
+        return link(tx_url(self.wx, txid), label or (txid[:10] + "…"))
 
     def addr_link(self, addr):
-        return link(f"{self.wx}/{addr}", self.cfg.name_of(addr) if addr in
+        return link(address_url(self.wx, addr), self.cfg.name_of(addr) if addr in
                     self.cfg.watched_addresses else (addr[:8] + "…" + addr[-4:]))
 
     def dapp_invokes_24h(self, addr: str) -> int:
@@ -163,7 +164,7 @@ class ChainScanner:
             expected += fee * 100_000 // mn          # sponsored fee, converted to WAVES
         excess = (total - expected) / 1e8
         hard = self.s.get("block_fee_alert_waves", 100)
-        blk = link(f"{self.wx}/block/{h}", f"block {h}")
+        blk = link(block_url(self.wx, h), f"block {h}")
         gen = self.addr_link(block.get("generator")) if block.get("generator") else "?"
         if exact and excess > 0.01:
             self.alert.emit("critical" if excess >= 10 else "warning", "waves",

@@ -418,7 +418,11 @@ const tfmt = ts => new Date(ts * 1000).toLocaleString([], {month: "short", day: 
 const short = a => a ? `${a.slice(0, 6)}…${a.slice(-4)}` : "—";
 const api = (url, opts = {}) => fetch(url, {...opts, headers: {"Content-Type": "application/json", "X-Requested-With": "wavesmon", ...(opts.headers || {})}});
 const getJSON = async url => (await fetch(url)).json();
-let explorers = {waves: "https://w8.io", unit0: "https://explorer.unit0.dev"};
+let explorers = {waves: "https://wavesexplorer.com", unit0: "https://explorer.unit0.dev"};
+const wx = {   // Waves explorer pages (same paths as wavesmon/explorer.py)
+  address: (a, base = explorers.waves) => `${base}/addresses/${a}`,
+  tx: (id, base = explorers.waves) => `${base}/transactions/${id}`,
+};
 let LABELS = {};
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -447,7 +451,7 @@ document.addEventListener("toggle", e => { const k = e.target.dataset?.key; if (
 
 function badge(state, text) { return `<span class="badge s-${state}"><span class="dot"></span>${esc(text)}</span>`; }
 function link(addr, label) {
-  return `<a href="${explorers.waves}/${addr}" target="_blank" rel="noopener" title="${esc(addr)}">${esc(label || LABELS[addr] || short(addr))}</a>`;
+  return `<a href="${wx.address(addr)}" target="_blank" rel="noopener" title="${esc(addr)}">${esc(label || LABELS[addr] || short(addr))}</a>`;
 }
 function money(v) {
   if (v == null) return "—";
@@ -912,7 +916,7 @@ async function loadXtn() {
   const now = Date.now() / 1000;
   const ops = (x.ops || []).map(o => `<tr><td>${tfmt(o.ts)}</td><td class="num">${o.waves_delta < 0 ? num(-o.waves_delta / 1e8, 2) : "—"}</td>
       <td class="num">${o.xtn_to_neutrino ? num(o.xtn_to_neutrino / 1e6, 1) : o.xtn_burned ? num(o.xtn_burned / 1e6, 0) + " burned" : "—"}</td><td>${link(o.caller)}</td>
-      <td><a href="${explorers.waves}/tx/${o.id}" target="_blank" rel="noopener">tx</a> <a class="drill" data-q="${o.id}">ⓘ</a></td></tr>`).join("");
+      <td><a href="${wx.tx(o.id)}" target="_blank" rel="noopener">tx</a> <a class="drill" data-q="${o.id}">ⓘ</a></td></tr>`).join("");
   const rel = (x.related || []).map(r => `<tr><td>${link(r.addr, r.name || short(r.addr))}</td>
       <td class="muted small" title="${esc(r.note || "")}">${esc(r.source)}</td><td class="num">${r.volume ? num(r.volume, 0) : "—"}</td>
       <td>${r.watched ? '<span class="muted small">watching</span>' : `<button class="btn" data-watch="${r.addr}" data-name="${esc(r.name || "")}">Watch</button>`}</td></tr>`).join("");
@@ -1191,7 +1195,7 @@ $("#expandAll").onclick = () => {
 /* ── explain ─────────────────────────────────────────────── */
 function renderRefs(text) {
   return esc(text).replace(/\[\[a:([^\]]+)\]\]/g, (m, a) => `${link(a)}<a class="drill" data-q="${a}" title="Explain this address"> ⓘ</a>`)
-    .replace(/\[\[t:([^\]]+)\]\]/g, (m, t) => `<a href="${explorers.waves}/tx/${t}" target="_blank" rel="noopener" title="${t}">${short(t)}</a><a class="drill" data-q="${t}" title="Explain this transaction"> ⓘ</a>`)
+    .replace(/\[\[t:([^\]]+)\]\]/g, (m, t) => `<a href="${wx.tx(t)}" target="_blank" rel="noopener" title="${t}">${short(t)}</a><a class="drill" data-q="${t}" title="Explain this transaction"> ⓘ</a>`)
     .replace(/\[\[s:([^\]]+)\]\]/g, (m, t) => `<a class="drill mono" data-q="${t}" title="Explain this token">${short(t)}</a>`);
 }
 async function explain(q) {
@@ -1254,7 +1258,7 @@ async function showFork(id) {
   const ex = f.explorer || explorers.waves;
   const gen = sd => !sd?.generator ? '<span class="muted">not recorded</span>'
     : `${link(sd.generator, sd.generator_name || short(sd.generator))} <a data-map="${sd.generator}" title="Map this node">🗺</a>`;
-  const txl = id => `<a href="${ex}/tx/${id}" target="_blank" rel="noopener" class="mono">${short(id)}</a> <a class="drill" data-q="${id}" title="Explain">ⓘ</a>`;
+  const txl = id => `<a href="${wx.tx(id, ex)}" target="_blank" rel="noopener" class="mono">${short(id)}</a> <a class="drill" data-q="${id}" title="Explain">ⓘ</a>`;
   const t = ts => ts ? new Date(ts * 1000).toLocaleString() : '<span class="muted">—</span>';
   const blocks = (f.blocks || []).map(p => {
     const a = p.stored, b = p.canonical, d = (x, y) => x != null && y != null && x !== y ? ' class="diffv"' : "";
@@ -1357,7 +1361,7 @@ ${p.n.n} transactions · click to map it${p.n.desc ? "\n" + esc(p.n.desc) : ""}<
   const head = `<div class="mcenter"><div class="t"><b>${esc(nm(c))}</b><span class="chip k-${c.kind}">${KIND_LABEL[c.kind]}</span>
       ${c.source ? `<span class="muted small">name from ${esc(c.source)}</span>` : ""}
       <span class="muted small">${c.balance ? esc(c.balance) : ""}</span>
-      <span style="margin-left:auto;white-space:nowrap"><a href="${explorers.waves}/${c.address}" target="_blank" rel="noopener">explorer</a>
+      <span style="margin-left:auto;white-space:nowrap"><a href="${wx.address(c.address)}" target="_blank" rel="noopener">explorer</a>
       · <a class="drill" data-q="${c.address}">ⓘ explain</a></span></div>
       <div class="mono small muted">${c.address}</div>${c.desc ? `<div class="small" style="margin-top:4px">${esc(c.desc)}</div>` : ""}</div>`;
   const rows = nodes.map(n => `<tr data-addr="${n.address}"><td><a data-map="${n.address}" title="Map ${esc(n.address)}" style="cursor:pointer">${esc(nm(n))}</a>
@@ -1368,7 +1372,7 @@ ${p.n.n} transactions · click to map it${p.n.desc ? "\n" + esc(p.n.desc) : ""}<
     <td class="small up">${n.received.map(esc).join("<br>")}</td><td class="small down">${n.sent.map(esc).join("<br>")}</td>
     <td class="small muted">${hrs(n.last_hours)}</td>
     <td style="white-space:nowrap"><a class="drill" data-q="${n.address}" title="Explain">ⓘ</a>
-      <a href="${explorers.waves}/${n.address}" target="_blank" rel="noopener" title="Open in explorer">↗</a></td></tr>`).join("");
+      <a href="${wx.address(n.address)}" target="_blank" rel="noopener" title="Open in explorer">↗</a></td></tr>`).join("");
   $("#mapBody").className = "";
   $("#mapBody").innerHTML = `${head}<div class="mapgrid"><div class="mapsvg">${svg}</div>
     <div class="scroll mlist" style="max-height:520px"><table><thead><tr><th>Counterparty</th><th class="num">Txs</th><th>What</th>
