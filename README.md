@@ -19,6 +19,7 @@ for their block data; set `discover_nodes = false` in `config.toml` to switch th
 |---|---|
 | **Sites & services** (Vires.Finance, PepeBridge, WX, Puzzle Swap, PowerDAO, Units Network, explorers, WavesCap, Keeper, docs…) | Down (error, no answer, or the page doesn't contain the expected text, e.g. a parked or "deployment disabled" page) · slow (> 3 s) · SSL certificate expiring within 14 days · domain registration expiring within 30 days. Uptime for 24 h / 7 d and a response-time chart for each |
 | **Projects on-chain** (Vires.Finance, PepeBridge, Puzzle Swap, WX Network, PowerDAO) | Each project's contracts are checked every 5 min: **recent use** (no successful contract call, direct or via another contract, within its usual rhythm: 2 h for PowerDAO's keeper, 6 h for swaps, 3 days for Vires and the bridge) · **failed calls** (most direct calls in the last hour failing) · **switches** such as pause / shutdown flags (shown as "Partly paused", with an event whenever one flips). Vires is shown as partly paused on purpose: it's under a repayment plan with most operations switched off |
+| **Attacks** (every contract on Waves; these ring the alarm) | One transaction swapping back and forth through the same pool, including small test runs beforehand · the same wallet reaching 3 or more pools · a contract losing ≥ 30 % of its funds within 30 min (≥ $200), however it happened · a token's supply growing ≥ 25 % in 30 min (≥ $1,000) · a listed coin's price moving ≥ 40 % in 30 min · Puzzle's or WX Network's stop switch turning on or off · an attacker's wallet moving money. Levels are in `[attacks]` in `config.toml` |
 | **Waves L1** | No new block for 5 min on *any* node · all nodes unreachable · fork/rollback detected |
 | **Waves nodes** | Each configured public node is compared with the others: unreachable (3 checks in a row) or ≥ 5 blocks behind |
 | **Unit Zero** | No new block for 5 min · RPC unreachable |
@@ -27,7 +28,7 @@ for their block data; set `discover_nodes = false` in `config.toml` to switch th
 | **Whole Waves chain** | Script updated on any *active* dApp · script/supply changes on tracked tokens (WAVES, PWR, UNIT0, XTN) · spike in failed transactions |
 | **Neutrino** (the contracts WavesCap lists for the Neutrino dApp, without its 9 old currency tokens such as EURN and RUBN) | Code changes on each of them · key settings on the main, XTN staking, auction and liquidation contracts · swaps blocked / whole system blocked (shown with the reason recorded on-chain, event when it changes) · no use of the main or staking contract for 7 days. The XTN panel opens with where every XTN is, as a table that adds up: locked in Neutrino (the addresses WavesCap excludes from circulation, where buybacks deliver XTN), Vires' older vesting contract, the XTN staking contract (split into Vires' current vesting stake and other stakers) and everyone else (free), plus how much has been burned since the 1 trillion issued in 2019. Each address is in exactly one group; the panel shows checks that the groups add up to the total, that nothing is counted twice or negative, and, once a day, that every holder's balance adds up to the total and the remainder matches "free". It also shows what Vires' current vesting owes its users against what it holds, and the daily withdrawal cap. It also shows the collateral value against XTN's market value (from WavesCap), XTN staked and by how many wallets, the collateral basket, and Neutrino's WAVES price oracle with how old it is |
 | **XTN** | Is the block-reward share arriving and being spent on XTN buybacks · how much XTN each buyback delivers to the Neutrino main contract (the buyback sends what it buys there instead of burning it) · buybacks that spend WAVES but deliver no XTN · protocol feature #19/#20/#21 votes (#21 ends the buyback) · XTN supply going up instead of down · failed buyback calls |
-| **Prices** | WAVES, XTN, PWR, WX, UNIT0 from WavesCap (every minute), CoinGecko as fallback. For context only, no alerts |
+| **Prices** | WAVES, XTN, PWR, WX, UNIT0 from WavesCap (every minute), CoinGecko as fallback. Only a sudden crash or jump is alerted (see Attacks) |
 | **Block integrity** | A block whose fee doesn't match its transactions, or an abnormally large block fee (≥ 100 WAVES or 50× usual) · reward shares not adding up · **WAVES supply growing faster than block rewards**: checks designed for problems like the November 2026 fake-WAVES incident |
 | **Node cross-check** | All configured nodes compared on the same block: different blocks at the same height = fork alert · new Waves node / Units consensus-client releases on GitHub (critical when marked MANDATORY) · nodes still on an old version after a mandatory release |
 | **Protocol** | Block reward, ×10 boost blocks left, the per-block split (generator / DAO / XTN buyback), reward votes (alert when a vote passes) · **every** feature vote (alert when one starts, is approved, activates) · generator concentration (one generator ≥ 40 % of blocks in 24 h) and big new generators · Waves DAO treasury balance |
@@ -69,6 +70,16 @@ name and description when one is known: your watch list, the built-in list, Wave
 listings, or its own aliases; addresses that generated blocks are marked as nodes. Click any
 address on the map or in the list to map it in turn; the trail above the map takes you back.
 The 🗺 buttons in *Explain* and *Watched contracts* open it too.
+
+**Alarm sound**: a 5-second siren for every critical alert and a short chime for security warnings, while
+the dashboard is open in a browser tab. Browsers keep a page silent until you've clicked it once, so
+after opening it press *Turn sound on* in the yellow bar (or click anywhere). The 🔊 button in the top
+bar mutes it; ⋯ → *Test the alarm* plays the siren.
+
+What attack alerts can't see: blocks are read once two newer ones exist, so an alert comes about 2
+minutes after the transaction. Theft that looks like ordinary use (a stolen user wallet, a slow drain
+below the levels above, tokens without a known price) isn't caught, and neither is an attack on Unit
+Zero contracts, where only bridge and network problems show.
 
 **Notifications** (optional): press ⋯ in the top bar, then *🔕 Notifications off* and allow notifications.
 While the dashboard tab is open, you get a desktop notification and a short sound when a tile turns
@@ -207,6 +218,7 @@ wavesmon/
   __main__.py           starts everything in one process
   monitors/health.py    Waves nodes / Unit Zero / chain-contract health
   monitors/sites.py     ecosystem sites & services: uptime, speed, page content, SSL & domain expiry
+  monitors/attacks.py   attack alerts: what each contract call did, who lost and gained
   monitors/protocols.py on-chain project checks: recent use, failed calls, pause/shutdown switches
   monitors/scanner.py   per-block chain-wide rules
   monitors/contracts.py script + data + balance watching

@@ -55,6 +55,32 @@ supply_change_usd    = 10000   # reissue/burn of any priced token worth at least
 block_fee_alert_waves = 100    # a single block's fees ≥ this many WAVES → critical (normal is well under 1)
 block_fee_factor     = 50      # … or ≥ 50× the usual large block fee
 
+# ── Attack alerts (every contract on Waves, not just the watched ones) ──
+# Looks at what each contract call actually did. These alerts are in the "Security" category and
+# ring the alarm on the dashboard.
+[attacks]
+enabled          = true
+min_round_trips  = 2      # one transaction swapping there and back this many times through the same pool
+min_loss_usd     = 200    # losses below this only count as "someone is testing"
+many_pools       = 3      # the same wallet reaching this many pools → another alert
+drain_pct        = 30     # a contract losing ≥ this share of its funds …
+window_minutes   = 30     # … within this time (and at least min_loss_usd) → alert
+mint_pct         = 25     # a priced token's supply growing ≥ this much in the window …
+mint_usd         = 1000   # … worth at least this → alert
+quiet_minutes    = 120    # nothing new for this long → off "Needs attention"
+follow_days      = 30     # after an attack, report the attacker's wallet moving money for this long …
+follow_min_usd   = 50     # … when it sends at least this much
+# Wallets or contracts that trigger these alerts for a good reason:
+ignore_addresses = ["3PEgG7eZHLFhcfsTSaYxgRhZsh4AxMvA4Ms"]   # Waves DAO treasury: regular payouts, has its own alerts
+
+# Wallets to report on whenever they move money.
+[[attacks.follow_wallets]]
+address = "3P8b8JHh7mRf5Z8jTJ1F6ZkQvvF6LUJnw6u"
+name = "Puzzle Swap attacker (30 Dec 2026)"
+[[attacks.follow_wallets]]
+address = "3PDCUmvw9NHFhqYPFCwo75H3u5G8QGk4gk6"
+name = "WX Network attacker (27 Dec 2026)"
+
 # Tokens whose script, supply or info changes are flagged (and whose balances are
 # checked on contracts with balance alerts). "WAVES" = native token.
 [assets]
@@ -218,7 +244,8 @@ failure_pct             = 50    # … and warn when this share of them failed
 #   failures: most recent calls to `address` fail
 #   flag:     data `key` on `address` should equal `ok` (missing key → `default`); shown on the
 #             dashboard, with an event whenever it changes. `expected = true`: the off value is
-#             intentional, so it's shown as known and not counted as needing attention
+#             intentional, so it's shown as known and not counted as needing attention.
+#             `alarm = true`: turning on or off is a security alert (rings the alarm)
 # Addresses below were verified against each project's own site code and on-chain functions.
 [[protocols]]
 name = "Vires.Finance"
@@ -336,6 +363,14 @@ note = "Swap aggregator contract."
   key = "shutdown"
   ok = false
   default = false
+  [[protocols.checks]]
+  type = "flag"
+  label = "All pools stopped"
+  address = "3PEpv9hRFWEEBU22WRnLsw1bH4YGtcU728o"     # read by every Puzzle pool (shutdownAddress)
+  key = "is_shutdown"
+  ok = false
+  default = false
+  alarm = true        # this switch turning on or off rings the alarm
 
 [[protocols]]
 name = "WX Network"
@@ -349,6 +384,14 @@ note = "WX Swap contract (routes swaps through WX liquidity pools)."
   [[protocols.checks]]
   type = "failures"
   address = "3P68zNiufsu1viZpu1aY3cdahRRKcvV5N93"
+  [[protocols.checks]]
+  type = "flag"
+  label = "Whole exchange stopped"
+  address = "3PCuHsTU58WKhCqotbcSwABvdPzqqVAbbTv"     # set by globalShutdown()
+  key = "%s__shutdown"
+  ok = false
+  default = false
+  alarm = true
 
 [[protocols]]
 name = "PowerDAO"
@@ -406,6 +449,13 @@ coingecko_api         = "https://api.coingecko.com/api/v3"
 codes          = ["USDT-PPT", "USDT-ERC20-PPT"]   # dead ones left out: USDC-ERC20-PPT, USDTu, USDCu (no trading), WX's USDT/USDC-WXG gateway tokens
 band_pct       = 3
 min_volume_usd = 500     # less traded than this in 24 h → shown as "little trading", never alerted
+
+# A coin below losing (or gaining) this much within minutes → security alert.
+[markets.shocks]
+enabled        = true
+change_pct     = 40
+window_minutes = 30
+min_volume_usd = 100     # less traded than this in 24 h → ignored, its price can be anything
 
 # Coins: give asset_id (Waves token ID) and/or coingecko_id; the other is looked up.
 # tile = false → price is fetched but not shown as a tile.

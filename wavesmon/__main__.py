@@ -18,6 +18,7 @@ from .mapper import Mapper
 from .forks import ForkInspector
 from .config import Config
 from .db import DB
+from .monitors.attacks import AttackMonitor
 from .monitors.contracts import ContractMonitor
 from .monitors.defi import DefiMonitor
 from .monitors.digest import Digest
@@ -100,7 +101,8 @@ async def main(cfg_path: str):
     xtn = XtnMonitor(cfg, db, alerter, waves, assets, explainer, wc)
     contracts = ContractMonitor(cfg, db, alerter, waves)
     forks = ForkInspector(cfg, db, waves)
-    scanner = ChainScanner(cfg, db, alerter, waves, assets, on_watched_change=contracts.trigger, forks=forks)
+    scanner = ChainScanner(cfg, db, alerter, waves, assets, on_watched_change=contracts.trigger, forks=forks,
+                           attacks=AttackMonitor(cfg, db, alerter, waves, assets))
     health = HealthMonitor(cfg, db, alerter, waves, unit0)
     sites = SiteMonitor(cfg, db, alerter)
     protocols = ProtocolMonitor(cfg, db, alerter, waves)

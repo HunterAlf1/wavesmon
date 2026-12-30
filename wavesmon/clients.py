@@ -125,6 +125,19 @@ class WavesNode(_Base):
     async def tx_info(self, tx_id: str) -> dict | None:
         return await self.get(f"/transactions/info/{tx_id}")
 
+    async def tx_infos(self, ids: list[str]) -> list[dict]:
+        """Several transactions with everything their contract calls did (blocks don't include that)."""
+        out: list[dict] = []
+        for i in range(0, len(ids), 100):
+            r = await self._request("POST", "/transactions/info", json={"ids": ids[i:i + 100]})
+            r.raise_for_status()
+            out += [t for t in r.json() if t.get("id")]
+        return out
+
+    async def asset_balances(self, address: str) -> list[dict]:
+        """Every token an address holds: [{assetId, balance, ...}]"""
+        return (await self.get(f"/assets/balance/{address}") or {}).get("balances", [])
+
     async def waves_balance(self, address: str) -> int:
         return (await self.get(f"/addresses/balance/{address}"))["balance"]
 

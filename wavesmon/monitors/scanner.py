@@ -43,9 +43,11 @@ def invoke_payments(tx: dict):
 
 
 class ChainScanner:
-    def __init__(self, cfg, db, alerter, waves, assets, on_watched_change=None, forks=None):
+    def __init__(self, cfg, db, alerter, waves, assets, on_watched_change=None, forks=None,
+                 attacks=None):
         self.cfg, self.db, self.alert, self.waves, self.assets = cfg, db, alerter, waves, assets
         self.forks = forks or ForkInspector(cfg, db, waves)
+        self.attacks = attacks
         s = cfg.scanner
         self.s = s
         self.poll = s.get("poll_seconds", 10)
@@ -123,6 +125,11 @@ class ChainScanner:
             if not block:
                 break
             await self.process_block(block)
+            if self.attacks:
+                try:
+                    await self.attacks.on_block(h, block["timestamp"] / 1000, block.get("transactions", []))
+                except Exception:
+                    log.exception("attack checks failed at %s", h)
             self.db.set("scan_height", h)
             self.behind = target - h
             processed += 1

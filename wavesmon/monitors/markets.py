@@ -113,9 +113,34 @@ class MarketMonitor:
             else:
                 self.db.metric(f"price:{c['symbol']}", row["usd"], now)
             out.append(row)
+        self.price_shocks(out)
         self.db.set("markets", {"coins": out, "ts": now, "wavescap_ts": self.wc_ts, "pegs": self.pegs()})
         self.share_prices(out)
         return out
+
+    def price_shocks(self, rows: list[dict]) -> None:
+        """A listed coin crashing (or shooting up) within minutes: often the first visible sign of an
+        exploit, a pool being emptied or a price feed being tricked."""
+        sh = self.m.get("shocks", {})
+        if self.alert is None or not sh.get("enabled", True):
+            return
+        minutes, pct = sh.get("window_minutes", 30), sh.get("change_pct", 40)
+        for r in rows:
+            if not r["usd"] or (r["volume_24h"] or 0) < sh.get("min_volume_usd", 100):
+                continue
+            # only prices from the window itself: after a gap (monitor off) an old price proves nothing
+            recent = [v for _, v in self.db.series(f"price:{r['symbol']}", time.time() - minutes * 60) if v]
+            if not recent:
+                continue
+            down, up = (1 - r["usd"] / max(recent)) * 100, (r["usd"] / min(recent) - 1) * 100
+            fell = down >= pct
+            if fell or up >= pct:
+                was = max(recent) if fell else min(recent)
+                self.alert.emit(
+                    "critical" if fell else "warning", "security",
+                    f"{r['symbol']} price {'crashed' if fell else 'jumped'} {down if fell else up:.0f} % within {minutes} min",
+                    f"${was:,.6g} → ${r['usd']:,.6g} ({esc(r['source'])}). Check whether a pool was attacked or "
+                    "new tokens were minted.", key=f"shock:{r['symbol']}:{'down' if fell else 'up'}")
 
     @staticmethod
     def wc_price(e: dict):

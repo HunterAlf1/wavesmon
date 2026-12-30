@@ -185,7 +185,8 @@
 
   .notice { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; background: color-mix(in srgb, var(--warning) 12%, var(--surface));
             border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border)); border-radius: 8px; padding: 7px 12px; margin-bottom: 10px; font-size: 12.5px; }
-  .notice:empty { display: none; }
+  .notice:empty, .notice[hidden] { display: none; }
+  #soundBtn.off { border-color: var(--warning); color: var(--warning); font-weight: 600; }
   .notice b { color: var(--warning); }
   .stale { font-size: 11px; color: var(--warning); white-space: nowrap; }
   .live { display: inline-flex; align-items: center; gap: 6px; }
@@ -252,7 +253,9 @@
     <input id="xq" placeholder="Explain: TX ID, address, asset ID or block" aria-label="Transaction, address, asset or block to explain">
     <button class="btn primary" type="submit">Explain</button>
   </form>
+  <button class="btn" id="soundBtn" type="button"></button>
   <details class="menu"><summary class="btn" title="Notifications, layout, stop">⋯</summary><div>
+    <button class="ib" id="testSound" title="Play the alarm that rings for attacks and other critical alerts">🔊 Test the alarm</button>
     <button class="ib" id="notifyBtn" title="Desktop notifications and a sound when something breaks or recovers (while this tab is open)">🔕 Notifications off</button>
     <button class="ib" id="resetLayout" title="Put all panels back in their default place and size">Reset layout</button>
     <button class="ib" id="stopBtn" title="Stop the monitor (it starts again at your next Windows logon, or with the Start WavesMon shortcut)">⏻ Stop monitor</button>
@@ -260,6 +263,7 @@
 </header>
 <nav class="tabs" id="tabs"></nav>
 <main>
+  <div class="notice" id="soundNotice" hidden><b>Alarm sound is off</b><span id="soundWhy"></span><button class="btn primary" id="soundOn" type="button">Turn sound on</button></div>
   <div class="notice" id="notice"></div>
   <div class="panel full" id="explain"></div>
 
@@ -391,7 +395,7 @@
         <div class="filters">
           <select id="sev"><option value="">All severities</option><option value="critical">Critical</option>
             <option value="warning">Warning</option><option value="info">Info</option><option value="resolved">Resolved</option></select>
-          <select id="cat"><option value="">All categories</option><option value="health">Chain health</option><option value="sites">Sites &amp; services</option><option value="protocols">Projects on-chain</option>
+          <select id="cat"><option value="">All categories</option><option value="security">Security</option><option value="health">Chain health</option><option value="sites">Sites &amp; services</option><option value="protocols">Projects on-chain</option>
             <option value="unit0">Unit Zero</option><option value="contracts">Contracts</option><option value="activity">Activity</option>
             <option value="xtn">XTN</option><option value="waves">Waves</option><option value="protocol">Protocol</option><option value="nodes">Nodes</option><option value="defi">DeFi</option><option value="bridge">Bridge</option><option value="exchanges">Exchanges</option><option value="system">System</option></select>
           <button class="btn" type="button" id="expandAll">Expand all</button>
@@ -838,13 +842,62 @@ $("#notifyBtn").onclick = async () => {
   drawNotifyBtn();
 };
 drawNotifyBtn();
-function beep(bad) {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)(), o = ctx.createOscillator(), g = ctx.createGain();
-    o.frequency.value = bad ? 440 : 880; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination);
-    o.start(); o.stop(ctx.currentTime + (bad ? 0.35 : 0.15)); o.onended = () => ctx.close();
-  } catch {}
+/* ── alarm sound ─────────────────────────────────────────
+   Rings for every new critical event and every security alert. Browsers keep a page silent until
+   it's been clicked once, so a page that can't make a sound says so at the top. */
+let audio = null, alarmId = null;
+const soundWanted = () => store.get("wm-sound", true);
+const soundReady = () => !!audio && audio.state === "running";
+function drawSound() {
+  const on = soundWanted() && soundReady();
+  $("#soundBtn").textContent = on ? "🔊 Sound on" : "🔇 Sound off";
+  $("#soundBtn").className = "btn" + (on ? "" : " off");
+  $("#soundBtn").title = on ? "Attack and critical alerts ring an alarm while this tab is open. Click to mute." : "Click to turn the alarm sound on";
+  $("#soundNotice").hidden = on;
+  $("#soundWhy").textContent = soundWanted() ? "The browser keeps this page silent until you click it once." : "You muted it, so attacks won't ring.";
 }
+async function unlockSound() {   // only works from a click or key press
+  try {
+    if (!audio) { audio = new (window.AudioContext || window.webkitAudioContext)(); audio.onstatechange = drawSound; }
+    if (audio.state !== "running") await audio.resume();
+  } catch {}
+  drawSound();
+}
+function tone(freq, at, len, vol = 0.25, type = "square") {
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+  o.type = type; o.frequency.value = freq; o.connect(g); g.connect(audio.destination);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01);
+  g.gain.setValueAtTime(vol, t + len - 0.03); g.gain.linearRampToValueAtTime(0, t + len);
+  o.start(t); o.stop(t + len);
+}
+function ring(critical) {
+  if (!soundWanted() || !soundReady()) return false;
+  if (critical) for (let i = 0; i < 12; i++) tone(i % 2 ? 660 : 990, i * 0.4, 0.38);      // 5 s two-tone siren
+  else [660, 880].forEach((f, i) => tone(f, i * 0.25, 0.22, 0.2, "sine"));                // short chime
+  return true;
+}
+function beep(bad) { if (soundWanted() && soundReady()) tone(bad ? 440 : 880, 0, bad ? 0.35 : 0.15, 0.08, "sine"); }
+async function checkAlarms() {
+  const evs = await getJSON("api/events?limit=100&hours=24"), newest = evs.length ? Math.max(...evs.map(e => e.id)) : 0;
+  if (alarmId === null) { alarmId = newest; return; }     // what happened before the page was opened is under "What changed"
+  const fresh = evs.filter(e => e.id > alarmId && (e.severity === "critical" || (e.category === "security" && e.severity === "warning")));
+  alarmId = Math.max(alarmId, newest);
+  if (!fresh.length) return;
+  ring(fresh.some(e => e.severity === "critical"));
+  if (notifyOn()) for (const e of fresh.slice(0, 3)) new Notification(`${e.severity === "critical" ? "🚨" : "⚠️"} ${e.title}`, {tag: "ev" + e.id});
+}
+$("#soundBtn").onclick = async () => {
+  const on = soundWanted() && soundReady();
+  store.set("wm-sound", !on);
+  if (on) drawSound(); else { await unlockSound(); ring(false); }
+};
+$("#soundOn").onclick = async () => { store.set("wm-sound", true); await unlockSound(); ring(false); };
+$("#testSound").onclick = async () => { store.set("wm-sound", true); await unlockSound(); ring(true); };
+for (const ev of ["pointerdown", "keydown"]) document.addEventListener(ev, e => {
+  if (soundWanted() && !soundReady() && !e.target.closest?.("#soundBtn, #soundOn, #testSound")) unlockSound();
+});
+drawSound();
+unlockSound();   // some browsers allow it straight away for pages you use often
 function notifyChanges(tiles) {
   if (lastStates && notifyOn()) {
     for (const t of tiles) {
@@ -1399,6 +1452,7 @@ async function refresh() {
   catch (e) { $("#updated").className = "sub live bad"; $("#updated").innerHTML = badge("critical", "Not running") + " can't reach the monitor"; }
 }
 refresh(); setInterval(refresh, 15000);
+checkAlarms().catch(() => {}); setInterval(() => { if (!stopped) checkAlarms().catch(() => {}); }, 10000);
 </script>
 </body>
 </html>
