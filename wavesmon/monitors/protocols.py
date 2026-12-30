@@ -136,7 +136,10 @@ class ProtocolMonitor:
         sk = f"{addr}:{k}"
         if sk in seen and seen[sk] != value:
             back = value == normal
-            self.alert.emit("info" if back else "warning", "protocols",
+            alarm = bool(c.get("alarm"))
+            self.alert.emit("info" if back and not alarm else "warning" if back or not alarm else "critical",
+                            "security" if alarm else "protocols",
+                            f"{p['name']}: {label}" if alarm and not back else
                             f"{p['name']}: {label} {'back to normal' if back else 'changed'}",
                             f"{link(address_url(self.wx, addr), short(addr))}: <code>{esc(k)}</code> "
                             f"{esc(seen[sk])} → {esc(value)}", key=f"flag:{sk}:{value}", ref=addr)

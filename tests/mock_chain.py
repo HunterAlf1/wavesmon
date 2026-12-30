@@ -84,6 +84,32 @@ def tx(i, h, **kw):
     return base
 
 
+# ── a pool attack like Puzzle Swap's on 30 Dec 2026: a test with 1 WAVES, then the real thing ──
+ATTACKER, ATTACK_DAPP = "3PAttackerXXXXXXXXXXXXXXXXXXXXXXXXX", "3PAttackDappXXXXXXXXXXXXXXXXXXXXXXX"
+ATTACK_POOL = "3PAttackPoolXXXXXXXXXXXXXXXXXXXXXXX"
+
+
+def pool_swap(pay_asset, pay, get_asset, got):
+    return {"dApp": ATTACK_POOL, "call": {"function": "swap", "args": []}, "payment": [{"assetId": pay_asset, "amount": pay}],
+            "stateChanges": {"transfers": [{"address": ATTACK_DAPP, "asset": get_asset, "amount": got}], "invokes": []}}
+
+
+def attack_tx(i, h, trips, waves, gain):
+    """`trips` times WAVES → XTN → WAVES through one pool, coming back with `gain` WAVES more"""
+    inner = []
+    for n in range(trips):
+        inner += [pool_swap(None, waves, XTN, 5 * 10**6),
+                  pool_swap(XTN, 5 * 10**6, None, waves + (gain if n == trips - 1 else 0))]
+    return tx(i, h, type=16, sender=ATTACKER, dApp=ATTACK_DAPP, call={"function": f"r{trips}", "args": []},
+              payment=[{"assetId": None, "amount": waves}], stateChanges={
+                  "transfers": [{"address": ATTACKER, "asset": None, "amount": waves + gain}], "invokes": inner})
+
+
+def attack_txs(h):
+    r = rel(h)
+    return [attack_tx(300, h, 2, 10**8, 0)] if r == 38 else [attack_tx(301, h, 6, 70_000 * 10**8, 30_000 * 10**8)] if r == 44 else []
+
+
 def make_block(h):
     rnd = random.Random(h)
     r = rel(h)
@@ -121,6 +147,8 @@ def make_block(h):
                          payment=[]), "id": "BridgeWithdrawTx" + "X" * 28})
     if r == 36:   # 30M WX ≈ $30k: no fixed threshold, caught by the USD level
         txs.append(tx(109, h, type=4, sender=SENDERS[12], recipient=SENDERS[13], assetId=WXT, amount=30_000_000 * 10**8))
+    # blocks don't show what a contract call did: that's only in /transactions/info
+    txs += [{k: v for k, v in t.items() if k != "stateChanges"} for t in attack_txs(h)]
     if r == 21:
         txs.append(tx(105, h, type=8, sender=SENDERS[5], recipient=SENDERS[6], amount=200_000 * 10**8))
     if r == 23:
@@ -227,6 +255,8 @@ def balance(addr: str):
     b = 1_000_000 * 10**8
     if addr == TREASURY and now_h() >= START + 28:
         b //= 2
+    if addr == ATTACK_POOL:
+        b = 100 * 10**8        # what the attack left
     if addr == BUYBACK:
         b = int((5000 + 20 * (now_h() - START)) * 1e8)
     return {"address": addr, "balance": b}
@@ -295,6 +325,14 @@ def txs_by_address(addr: str, n: int):
                   "timestamp": int((time.time() - 764 * 86400) * 1000), "height": 1, "applicationStatus": "succeeded"}]]
     blk = make_block(now_h() - 1)["transactions"][:5]
     return [[{**t, "height": now_h() - 1} for t in blk]]
+
+
+@app.post("/transactions/info")
+async def tx_infos(request: Request):
+    ids = (await request.json())["ids"]
+    known = {t["id"]: t for h in (START + 38, START + 44) for t in attack_txs(h)}
+    return [known.get(i) or {"id": i, "type": 16, "sender": SENDERS[0], "dApp": ACTIVE_DAPP, "payment": [],
+                             "applicationStatus": "succeeded", "stateChanges": {"transfers": [], "invokes": []}} for i in ids]
 
 
 @app.get("/transactions/info/{txid}")

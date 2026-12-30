@@ -470,7 +470,7 @@ def make_app(cfg, db, waves=None, on_added=None, explainer=None, xtn=None, sites
 
     # ── what needs attention: problem tiles + ongoing problems no tile shows ──
     ON_TILES = re.compile(r"^(site|slow|cert|domain|proto|cc|waves):|^unit0:(stall|rpc)$|^node:(?!outdated:)")
-    COND_PANEL = {"ex": "exchanges", "peg": "defi", "xtn": "xtn", "unit0": "unit0z", "failed": "health"}
+    COND_PANEL = {"ex": "exchanges", "peg": "defi", "xtn": "xtn", "unit0": "unit0z", "failed": "health", "attack": "events", "drain": "events"}
 
     def ongoing():
         """Ongoing problems as tile-like entries, so they can be marked as known the same way."""

@@ -248,6 +248,9 @@ name = "Failing DEX"
         "bridge from Unit Zero": r"Bridge Unit Zero → Waves: 1,500,000\.00 UNIT0",
         "Unit Zero full blocks": r"Unit Zero blocks are full",
         "daily summary": r"Daily summary",
+        "attack: test run noticed": r"Possible pool attack: someone is testing",
+        "attack: real one": r"Pool attack in progress: ≈ \$7,\d{3} taken",
+        "attack: pool drained": r"Contract lost 100 % of its funds",
     }
     failed = [k for k, rx in expect.items() if not any(re.search(rx, t) for t in titles)]
     removed = [t for t in titles if re.search(r"Large (transfer|mass-transfer)|Activity burst|Lease:|price gap|"
@@ -345,6 +348,10 @@ name = "Failing DEX"
         ("overview: incidents listed", any(e["title"] == "Flappy Bridge is back up" for e in overview["incidents"])),
         ("attention: ongoing problems without a tile", {"Gate: WAVES deposits closed", "Unit Zero blocks are full"} <=
          {r["title"] for r in overview["attention"]} and "Parked Bridge" in {r["title"] for r in overview["attention"]}),
+        ("attack under Needs attention", any(r["title"].startswith("Pool attack in progress") and r["panel"] == "events"
+                                             and r["state"] == "bad" for r in overview["attention"])),
+        ("attack alerts are in the security category", all(e["category"] == "security" for e in events
+                                                           if "ool attack" in e["title"])),
         ("coming up: reward vote", any(u["title"] == "Block reward vote ends" for u in overview["upcoming"])),
         ("ongoing problem recorded once", titles.count("Parked Bridge is down") == 1),
         ("overview: counts", overview["count"]["bad"] >= 3),
